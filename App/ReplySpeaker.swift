@@ -61,7 +61,8 @@ final class ReplySpeaker {
     }
 
     func check(level: Float) {
-        guard audible else { return }
+        // Without echo cancelling the reply itself is loud; then only recognised words interrupt it.
+        guard audible, mic.cancelsEcho else { return }
         switch bargeIn.check(level: level) {
         case .pause: mic.player?.pause()
         case .resume: resume()

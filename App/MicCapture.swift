@@ -15,6 +15,11 @@ final class MicCapture {
     private(set) var engine: AVAudioEngine?
     /// Plays spoken replies through the engine that hears, so echo cancelling knows what to remove.
     private(set) var player: AVAudioPlayerNode?
+    /// False over Bluetooth, where the reply can reach the microphone's level untouched.
+    private(set) var cancelsEcho = false
+    private var active = false
+    private var route = ""
+    private var starts: [ContinuousClock.Instant] = []
     private let lock = NSLock()
     private var buffers = 0
     private var latestLevel: Float = 0
@@ -29,15 +34,23 @@ final class MicCapture {
         guard engine == nil else { return }
         let session = AVAudioSession.sharedInstance()
         // Mixing keeps other apps' audio playing while we listen.
-        try session.setCategory(.playAndRecord, mode: speaks ? .voiceChat : .default, options: [.mixWithOthers, .defaultToSpeaker])
+        try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
         try session.setActive(true)
+        active = true
+        starts = starts.filter { .now - $0 < .seconds(15) } + [.now]
+        // Echo cancelling puts Bluetooth headphones in call mode, and that switch stops the engine again.
+        // They need none; it is also dropped when the input keeps restarting for another reason.
+        cancelsEcho = speaks && !Self.isBluetooth(session.currentRoute) && starts.count <= 3
+        if cancelsEcho { try session.setMode(.voiceChat) }
 
         do {
             let engine = AVAudioEngine()
             let input = engine.inputNode
-            if speaks {
+            if cancelsEcho {
                 try input.setVoiceProcessingEnabled(true)
                 input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+            }
+            if speaks {
                 let player = AVAudioPlayerNode()
                 engine.attach(player)
                 engine.connect(player, to: engine.mainMixerNode, format: VoiceServer.speechFormat)
@@ -60,22 +73,40 @@ final class MicCapture {
             self.engine = engine
             engine.prepare()
             try engine.start()
+            route = Self.describe(session.currentRoute)
         } catch {
-            player = nil
-            if engine != nil { stop() }
-            else { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
+            stop()
             throw error
         }
     }
 
-    func stop() {
-        guard let engine else { return }
-        self.engine = nil
+    /// `restarting` keeps the session: letting it go moves headphones to another mode and back,
+    /// and each move asks for one more restart.
+    func stop(restarting: Bool = false) {
         player?.stop()
         player = nil
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        if let engine {
+            self.engine = nil
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+        }
+        guard active, !restarting else { return }
+        active = false
+        starts = []
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Whether the running input no longer fits the devices in use.
+    var needsRestart: Bool {
+        engine?.isRunning != true || Self.describe(AVAudioSession.sharedInstance().currentRoute) != route
+    }
+
+    private static func isBluetooth(_ route: AVAudioSessionRouteDescription) -> Bool {
+        route.outputs.contains { [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains($0.portType) }
+    }
+
+    private static func describe(_ route: AVAudioSessionRouteDescription) -> String {
+        "\(route.inputs.map(\.uid)) \(isBluetooth(route))"
     }
 
     private enum MicError: LocalizedError {

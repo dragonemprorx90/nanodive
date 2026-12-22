@@ -238,11 +238,11 @@ final class SessionController: ObservableObject {
         await recognizer?.stop()
     }
 
-    private func detachInput() -> (any SpeechRecognizing)? {
+    private func detachInput(restarting: Bool = false) -> (any SpeechRecognizing)? {
         speechTask?.cancel()
         speechTask = nil
         speaker?.interrupt()
-        mic.stop()
+        mic.stop(restarting: restarting)
         appleSpeech?.stop()
         appleSpeech = nil
         let previous = recognizer
@@ -251,10 +251,12 @@ final class SessionController: ObservableObject {
     }
 
     private func monitorInput(listening: Bool) {
-        inputMonitor = AudioInputMonitor(engine: { [weak self] in self?.mic.engine }, pause: { [weak self] in
+        inputMonitor = AudioInputMonitor(engine: { [weak self] in self?.mic.engine }, needsRestart: { [weak self] in
+            self?.mic.needsRestart ?? false
+        }, pause: { [weak self] in
             guard let self, let loop = self.loop else { return }
             // Never join the start of a command from the old route to speech after the gap.
-            let previous = self.detachInput()
+            let previous = self.detachInput(restarting: true)
             self.level = 0
             self.show(.thinking, "Mic paused", heard: "Waiting for microphone input.")
             Task {

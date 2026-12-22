@@ -15,9 +15,11 @@ final class AudioInputMonitor {
     private var lastCount = 0
     private var lastBuffer = ContinuousClock.now
     private var retried = false
+    private var recoveries: [ContinuousClock.Instant] = []
     private(set) var paused = false
 
     init(center: NotificationCenter = .default, engine: @escaping () -> AVAudioEngine?,
+         needsRestart: @escaping () -> Bool,
          pause: @escaping () -> Void, resume: @escaping () async throws -> Void,
          fail: @escaping (String) -> Void) {
         self.center = center
@@ -42,11 +44,11 @@ final class AudioInputMonitor {
         observe(AVAudioSession.routeChangeNotification) { monitor, notification in
             guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt else { return }
             switch AVAudioSession.RouteChangeReason(rawValue: raw) {
-            case .newDeviceAvailable, .oldDeviceUnavailable, .noSuitableRouteForCategory:
+            case .noSuitableRouteForCategory:
                 monitor.recover()
-            case .routeConfigurationChange where engine()?.isRunning != true:
-                // Echo cancelling posts this for its own start; an engine that still runs needs no restart.
-                monitor.recover()
+            case .newDeviceAvailable, .oldDeviceUnavailable, .routeConfigurationChange:
+                // Our own start posts these too; an input that still fits needs no restart.
+                if needsRestart() { monitor.recover() }
             default: break
             }
         }
@@ -108,6 +110,10 @@ final class AudioInputMonitor {
 
     private func recover() {
         guard !interrupted, restart == nil else { return }
+        recoveries = recoveries.filter { .now - $0 < .seconds(15) } + [.now]
+        guard recoveries.count <= 6 else {
+            return failed("The microphone keeps restarting. Disconnect your headphones, then tap Talk again.")
+        }
         if !paused { suspend() }
         restart = Task { [weak self] in
             // A single route switch often posts several engine and session notifications.

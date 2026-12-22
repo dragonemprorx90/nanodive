@@ -10,9 +10,10 @@ final class AudioInputMonitorTests: XCTestCase {
         let center = NotificationCenter()
         var events: [String] = []
         var refuse = false
+        var stale = true
 
         @MainActor func monitor() -> AudioInputMonitor {
-            AudioInputMonitor(center: center, engine: { self.engine }, pause: {
+            AudioInputMonitor(center: center, engine: { self.engine }, needsRestart: { self.stale }, pause: {
                 self.events.append("pause")
             }, resume: {
                 self.events.append("resume")
@@ -39,6 +40,23 @@ final class AudioInputMonitorTests: XCTestCase {
         input.changeRoute()
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(input.events, ["pause", "resume"])
+    }
+
+    func testInputThatStillFitsIsLeftAloneAndEndlessRestartsStop() async throws {
+        let input = Input()
+        let monitor = input.monitor()
+        defer { monitor.stop() }
+        input.stale = false
+        input.changeRoute()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(input.events, [])
+        input.stale = true
+        for _ in 0..<8 {
+            input.changeRoute()
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        XCTAssertEqual(input.events.filter { $0 == "resume" }.count, 6)
+        XCTAssertEqual(input.events.last, "error")
     }
 
     func testInterruptionWaitsForSystemRecommendation() async throws {

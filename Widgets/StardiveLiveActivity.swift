@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import ActivityKit
 import AppIntents
 import SwiftUI
@@ -15,7 +16,7 @@ struct StardiveLiveActivity: Widget {
         ActivityConfiguration(for: StardiveActivityAttributes.self) { context in
             ExpandedCard(state: context.state)
                 .padding(16)
-                .activityBackgroundTint(.black.opacity(0.85))
+                .activityBackgroundTint(Color(red: 0.08, green: 0.02, blue: 0.12).opacity(0.9))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
@@ -50,19 +51,8 @@ struct StardiveLiveActivity: Widget {
             } minimal: {
                 PhaseIcon(phase: context.state.phase)
             }
-            .keylineTint(phaseTint(for: context.state.phase))
+            .keylineTint(context.state.phase.color)
         }
-    }
-}
-
-private func phaseTint(for phase: StardiveActivityAttributes.Phase) -> Color {
-    switch phase {
-    case .listening: .cyan
-    case .thinking: .indigo
-    case .acting: .blue
-    case .confirming: .orange
-    case .done: .green
-    case .error: .red
     }
 }
 
@@ -71,7 +61,7 @@ private struct PhaseIcon: View {
 
     var body: some View {
         Image(systemName: phase.symbol)
-            .foregroundStyle(phaseTint(for: phase))
+            .foregroundStyle(phase.color)
             .contentTransition(.symbolEffect(.replace))
     }
 }
@@ -92,7 +82,7 @@ private struct SessionButton: View {
                 Label("Stop", systemImage: "stop.fill")
                     .font(.caption.weight(.semibold))
             }
-            .tint(.red)
+            .tint(.crimson)
         }
     }
 }

@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 import StardiveProtocol
 import XCTest
@@ -5,6 +6,33 @@ import XCTest
 
 /// Talks to the real Soniox service. Skipped unless SONIOX_API_KEY is set.
 final class SonioxLiveTests: XCTestCase {
+    /// The user's own server. Skipped unless STARDIVE_VOICE_LINK holds its link.
+    func testOwnServerHearsASynthesisedCommand() async throws {
+        guard let server = ProcessInfo.processInfo.environment["STARDIVE_VOICE_LINK"].flatMap(VoiceServer.init(link:)) else {
+            throw XCTSkip("Set STARDIVE_VOICE_LINK to run the live test of your own server.")
+        }
+        #if os(macOS)
+        let phrase = "Open the calculator and add two plus two"
+        let recognizer = OpenRouterSpeechRecognizer(server: server)
+        let recorder = EventRecorder(recognizer.events)
+        try await recognizer.start(sampleRate: 16_000)
+        recognizer.append(pcm16: try synthesise(phrase) + Data(count: 32_000))
+        for _ in 0..<100 where recorder.events.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        await recognizer.stop()
+        XCTAssertEqual(recorder.failures, [])
+        XCTAssertTrue(recorder.utterances.joined().lowercased().hasPrefix("open the calculator"), "\(recorder.events)")
+        print("Own server heard:", recorder.utterances)
+
+        let reply = "It is done. Was there ever any doubt?"
+        XCTAssertEqual(VoiceServer.sentences(reply), ["It is done.", "Was there ever any doubt?"])
+        let began = ContinuousClock.now
+        let spoken = try await server.speech(VoiceServer.sentences(reply)[0])
+        print("First words after", ContinuousClock.now - began)
+        XCTAssertGreaterThan(spoken.frameLength, 10_000)
+        XCTAssertGreaterThan((0..<Int(spoken.frameLength)).map { abs(spoken.floatChannelData![0][$0]) }.max()!, 0.1)
+        #endif
+    }
+
     func testLiveRecognitionOfASynthesisedCommand() async throws {
         guard let key = ProcessInfo.processInfo.environment["SONIOX_API_KEY"], !key.isEmpty else {
             throw XCTSkip("Set SONIOX_API_KEY to run the live Soniox test.")

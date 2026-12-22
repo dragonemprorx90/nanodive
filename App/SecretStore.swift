@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 import Security
 
@@ -5,7 +6,7 @@ import Security
 /// disk in the clear, logged, or compiled into the app.
 enum SecretStore {
     enum Name: String, CaseIterable {
-        case openrouter, cerebras, gmi, soniox
+        case claude, openrouter, cerebras, gmi, soniox, voiceServer
         /// The JSON-encoded pairing with the on-phone runner.
         case runner
     }

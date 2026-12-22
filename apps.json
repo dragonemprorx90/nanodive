@@ -1,0 +1,40 @@
+{
+  "name": "OmniDive",
+  "identifier": "io.github.dragonemprorx90.omnidive.source",
+  "sourceURL": "https://raw.githubusercontent.com/dragonemprorx90/omnidive/main/apps.json",
+  "website": "https://github.com/dragonemprorx90/omnidive",
+  "iconURL": "https://raw.githubusercontent.com/dragonemprorx90/omnidive/main/docs/images/omnidive.png",
+  "tintColor": "FF2945",
+  "apps": [
+    {
+      "name": "OmniDive",
+      "bundleIdentifier": "io.github.dragonemprorx90.omnidive",
+      "developerName": "dragonemprorx90",
+      "subtitle": "Control your iPhone by voice",
+      "localizedDescription": "Tell your iPhone what to do, and watch it happen. A modified version of Stardive by Daniel Ou.\n\nIt also needs the iCTRL runner app, which does the tapping: see the website for how to set it up.",
+      "iconURL": "https://raw.githubusercontent.com/dragonemprorx90/omnidive/main/docs/images/omnidive.png",
+      "tintColor": "FF2945",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "9",
+          "date": "2026-12-22T19:18:44Z",
+          "localizedDescription": "First release: iOS 18, Claude key, own voice server, spoken replies, 63 animated eyes, floating cursor and Back Tap.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.0.0/OmniDive.ipa",
+          "size": 5554200,
+          "sha256": "be3ec9f084fcc04f8733d0f53f473a43b279bd0967b11ceb9dd1d5aa050182b7",
+          "minOSVersion": "18.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSMicrophoneUsageDescription": "OmniDive listens for your spoken instructions while a session is running.",
+          "NSSpeechRecognitionUsageDescription": "OmniDive turns your speech into instructions on this iPhone."
+        }
+      }
+    }
+  ],
+  "news": []
+}

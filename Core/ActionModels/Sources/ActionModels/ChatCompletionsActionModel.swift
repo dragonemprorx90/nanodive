@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 import StardiveProtocol
 
@@ -16,6 +17,9 @@ import StardiveProtocol
 /// Create one instance per endpoint and keep it: requests share its URL session, so later
 /// requests reuse the warm connection.
 public struct ChatCompletionsActionModel: ActionModel {
+    /// The request and stream format the endpoint speaks.
+    public enum API: Sendable { case chatCompletions, claude }
+
     public struct Configuration: Sendable {
         /// The chat-completions URL, such as https://api.cerebras.ai/v1/chat/completions.
         public var endpoint: URL
@@ -35,6 +39,9 @@ public struct ChatCompletionsActionModel: ActionModel {
         /// The space the model is shown positions in and writes `tap_xy` in. Emitted point taps
         /// are always in screen points.
         public var coordinates: ModelCoordinates
+        public var api: API
+        /// Added to the system prompt: how to word replies.
+        public var replyStyle = ""
 
         public init(
             endpoint: URL,
@@ -44,7 +51,8 @@ public struct ChatCompletionsActionModel: ActionModel {
             extraBody: [String: JSONValue] = [:],
             timeout: TimeInterval = 30,
             sendsScreenshot: Bool = true,
-            coordinates: ModelCoordinates = .points
+            coordinates: ModelCoordinates = .points,
+            api: API = .chatCompletions
         ) {
             self.endpoint = endpoint
             self.apiKey = apiKey
@@ -54,6 +62,7 @@ public struct ChatCompletionsActionModel: ActionModel {
             self.timeout = timeout
             self.sendsScreenshot = sendsScreenshot
             self.coordinates = coordinates
+            self.api = api
         }
     }
 
@@ -88,7 +97,7 @@ public struct ChatCompletionsActionModel: ActionModel {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    try await Self.stream(urlRequest, session: session) { event in
+                    try await Self.stream(urlRequest, api: configuration.api, session: session) { event in
                         if case .action(let action) = event {
                             continuation.yield(.action(configuration.coordinates.toScreen(action, width: screen.width, height: screen.height)))
                         } else {
@@ -109,6 +118,7 @@ public struct ChatCompletionsActionModel: ActionModel {
     /// The HTTP request for `request`: a streaming POST with the system prompt, one user message
     /// and the extra body parameters.
     func makeURLRequest(for request: ModelRequest) throws -> URLRequest {
+        if configuration.api == .claude { return try makeClaudeRequest(for: request) }
         let text = ActionPrompt.userText(for: request, coordinates: configuration.coordinates)
         let userContent: JSONValue
         if configuration.sendsScreenshot, let jpeg = request.observation.jpeg {
@@ -123,7 +133,7 @@ public struct ChatCompletionsActionModel: ActionModel {
             "model": .string(configuration.model),
             "stream": true,
             "messages": [
-                ["role": "system", "content": .string(ActionPrompt.system(coordinates: configuration.coordinates))],
+                ["role": "system", "content": .string(ActionPrompt.system(coordinates: configuration.coordinates) + configuration.replyStyle)],
                 ["role": "user", "content": userContent],
             ],
         ]
@@ -138,26 +148,61 @@ public struct ChatCompletionsActionModel: ActionModel {
         return urlRequest
     }
 
+    /// The same request in the Claude Messages API format.
+    private func makeClaudeRequest(for request: ModelRequest) throws -> URLRequest {
+        var content: [JSONValue] = []
+        if configuration.sendsScreenshot, let jpeg = request.observation.jpeg {
+            content.append(["type": "image", "source": [
+                "type": "base64", "media_type": "image/jpeg", "data": .string(jpeg.base64EncodedString()),
+            ]])
+        }
+        content.append(["type": "text", "text": .string(ActionPrompt.userText(for: request, coordinates: configuration.coordinates))])
+        var body: [String: JSONValue] = [
+            "model": .string(configuration.model),
+            "stream": true,
+            // The system prompt is the same on every look, so cached reads make it cheaper.
+            "system": [[
+                "type": "text", "text": .string(ActionPrompt.system(coordinates: configuration.coordinates) + configuration.replyStyle),
+                "cache_control": ["type": "ephemeral"],
+            ]],
+            "messages": [["role": "user", "content": .array(content)]],
+        ]
+        body.merge(configuration.extraBody) { _, extra in extra }
+
+        var urlRequest = URLRequest(url: configuration.endpoint, timeoutInterval: configuration.timeout)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue(configuration.apiKey, forHTTPHeaderField: "x-api-key")
+        urlRequest.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+        if body["fallbacks"] != nil {
+            urlRequest.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        }
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        urlRequest.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        urlRequest.httpBody = try JSONEncoder().encode(JSONValue.object(body))
+        return urlRequest
+    }
+
     // MARK: - Response
 
-    private static func stream(_ urlRequest: URLRequest, session: URLSession, emit: (ModelEvent) -> Void) async throws {
+    private static func stream(_ urlRequest: URLRequest, api: API, session: URLSession, emit: (ModelEvent) -> Void) async throws {
         let start = ContinuousClock.now
         let (bytes, response) = try await session.bytes(for: urlRequest)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw await httpError(http, body: bytes)
         }
-        try await readEvents(from: bytes, startedAt: start, emit: emit)
+        try await readEvents(from: bytes, api: api, startedAt: start, emit: emit)
     }
 
     /// Reads an SSE chat-completions stream into events: each action as its line completes,
     /// then `.finished` with times measured from `start`.
     static func readEvents<Bytes: AsyncSequence>(
         from bytes: Bytes,
+        api: API = .chatCompletions,
         startedAt start: ContinuousClock.Instant,
         emit: (ModelEvent) -> Void
     ) async throws where Bytes.Element == UInt8 {
         var decoder = ServerSentEventDecoder()
-        var reply = ChatCompletionsReply()
+        var reply = ChatCompletionsReply(api: api)
         for try await byte in bytes {
             guard let payload = decoder.push(byte) else { continue }
             for action in try reply.receive(payload, at: .now - start) { emit(.action(action)) }

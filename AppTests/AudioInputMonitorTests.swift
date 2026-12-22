@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import AVFoundation
 import XCTest
 @testable import Stardive
@@ -19,29 +20,43 @@ final class AudioInputMonitorTests: XCTestCase {
             }, fail: { _ in self.events.append("error") })
         }
 
+        func interrupt(_ type: AVAudioSession.InterruptionType, _ info: [String: UInt] = [:]) {
+            center.post(name: AVAudioSession.interruptionNotification, object: nil,
+                        userInfo: info.merging([AVAudioSessionInterruptionTypeKey: type.rawValue]) { $1 })
+        }
+
         func changeRoute() {
             center.post(name: AVAudioSession.routeChangeNotification, object: nil,
                         userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])
         }
     }
 
+    func testUnpluggedMicrophoneRecoversWithoutAnInterruptionEnd() async throws {
+        let input = Input()
+        let monitor = input.monitor()
+        defer { monitor.stop() }
+        input.interrupt(.began, [AVAudioSessionInterruptionReasonKey: AVAudioSession.InterruptionReason.routeDisconnected.rawValue])
+        input.changeRoute()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(input.events, ["pause", "resume"])
+    }
+
     func testInterruptionWaitsForSystemRecommendation() async throws {
         let input = Input()
         let monitor = input.monitor()
         defer { monitor.stop() }
-        monitor.deactivated(by: .app)
-        XCTAssertEqual(input.events, [])
-        monitor.deactivated(by: .system)
+        input.interrupt(.began)
         input.changeRoute()
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(input.events, ["pause"])
         XCTAssertTrue(monitor.paused)
-        monitor.resumption(.shouldResume)
+        input.interrupt(.ended, [AVAudioSessionInterruptionOptionKey: AVAudioSession.InterruptionOptions.shouldResume.rawValue])
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(input.events, ["pause", "resume"])
         XCTAssertFalse(monitor.paused)
-        monitor.deactivated(by: .system)
-        monitor.resumption(.shouldNotResume)
+        input.interrupt(.began)
+        input.interrupt(.ended)
+        try await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(input.events, ["pause", "resume", "pause", "error"])
     }
 
@@ -96,15 +111,14 @@ final class AudioInputMonitorTests: XCTestCase {
             let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(rate)))
             buffer.frameLength = buffer.frameCapacity
             buffer.floatChannelData![0].update(repeating: 0.0625, count: rate)
-            let input = AVReadOnlyAudioPCMBuffer(copying: buffer)
             let count = Count()
             let tap = MicCapture.Tap(output: .pcm16 { data in bytes.withLock { count.value += data.count } },
                                      sampleRate: Double(rate))
-            XCTAssertEqual(tap.receive(input), 0.5)
+            XCTAssertEqual(tap.receive(buffer), 0.5)
             XCTAssertTrue((31_960...32_000).contains(bytes.withLock { count.value }))
             var nativeRate: Double?
             let native = MicCapture.Tap(output: .native { nativeRate = $0.format.sampleRate }, sampleRate: Double(rate))
-            XCTAssertEqual(native.receive(input), 0.5)
+            XCTAssertEqual(native.receive(buffer), 0.5)
             XCTAssertEqual(nativeRate, Double(rate))
         }
     }

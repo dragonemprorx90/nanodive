@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 import StardiveProtocol
 
@@ -14,7 +15,7 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     }
 
     enum Failure: LocalizedError {
-        case cannotStart, tooLong, overrun, rejected(Int), invalidReply, disconnected
+        case cannotStart, tooLong, overrun, rejected(Int), invalidReply, disconnected, serverRejected(Int), serverUnreachable
 
         var errorDescription: String? {
             switch self {
@@ -24,6 +25,9 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
             case .rejected(403): "OpenRouter denied access. Live speech requires Realtime access. Try a non-live model."
             case .rejected(let code): "OpenRouter transcription failed (HTTP \(code)). Check your key, credits and model access."
             case .invalidReply: "OpenRouter returned an invalid transcription."
+            case .serverRejected(401): "Your voice server refused the key. Paste its link again in Settings."
+            case .serverRejected(let code): "Your voice server failed (HTTP \(code))."
+            case .serverUnreachable: "Your voice server didn’t answer. Turn on Tailscale and check the server is on."
             case .disconnected: "OpenRouter speech disconnected. Check your connection and model access."
             }
         }
@@ -33,8 +37,9 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     private let output: AsyncStream<SpeechEvent>.Continuation
     private nonisolated let input: AsyncStream<Data>.Continuation
     private let audio: AsyncStream<Data>
-    private let apiKey: String
-    private let model: Model
+    private let transcription: @Sendable (Data) throws -> URLRequest
+    private let live: URLRequest?
+    private let usesOwnServer: Bool
     private let makeSocket: @Sendable (URLRequest) -> any SonioxSocket
     private let session: URLSession
     private var socket: (any SonioxSocket)?
@@ -47,10 +52,29 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
                   makeSocket: { URLSessionSonioxSocket(request: $0) })
     }
 
+    /// Sends each command to the user's own server after a pause.
+    public init(server: VoiceServer) {
+        self.init(server: server, session: URLSession(configuration: .ephemeral))
+    }
+
+    init(server: VoiceServer, session: URLSession) {
+        self.init(live: nil, usesOwnServer: true, session: session,
+                  makeSocket: { URLSessionSonioxSocket(request: $0) }, transcription: { server.transcription(of: $0) })
+    }
+
     init(apiKey: String, model: Model, session: URLSession,
          makeSocket: @escaping @Sendable (URLRequest) -> any SonioxSocket) {
-        self.apiKey = apiKey
-        self.model = model
+        self.init(live: model.isLive ? Self.liveRequest(apiKey: apiKey, model: model) : nil, usesOwnServer: false,
+                  session: session, makeSocket: makeSocket,
+                  transcription: { try Self.transcriptionRequest($0, apiKey: apiKey, model: model) })
+    }
+
+    private init(live: URLRequest?, usesOwnServer: Bool, session: URLSession,
+                 makeSocket: @escaping @Sendable (URLRequest) -> any SonioxSocket,
+                 transcription: @escaping @Sendable (Data) throws -> URLRequest) {
+        self.live = live
+        self.usesOwnServer = usesOwnServer
+        self.transcription = transcription
         self.session = session
         self.makeSocket = makeSocket
         (events, output) = AsyncStream.makeStream()
@@ -60,8 +84,8 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     public func start(sampleRate: Double) async throws {
         guard !started, !stopped, sampleRate == 16_000 else { throw Failure.cannotStart }
         started = true
-        if model.isLive {
-            let socket = makeSocket(liveRequest())
+        if let live {
+            let socket = makeSocket(live)
             self.socket = socket
             do {
                 let hello = try await Self.message(from: socket)
@@ -124,7 +148,7 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
         stop()
     }
 
-    private func liveRequest() -> URLRequest {
+    private static func liveRequest(apiKey: String, model: Model) -> URLRequest {
         var url = URLComponents(string: "wss://openrouter.ai/api/alpha/realtime")!
         url.queryItems = [
             .init(name: "model", value: model.rawValue),
@@ -168,7 +192,7 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
         }
     }
 
-    private func transcribe(_ wav: Data) async throws {
+    private static func transcriptionRequest(_ wav: Data, apiKey: String, model: Model) throws -> URLRequest {
         var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/audio/transcriptions")!, timeoutInterval: 10)
         request.httpMethod = "POST"
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
@@ -176,10 +200,23 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "model": model.rawValue, "input_audio": ["format": "wav", "data": wav.base64EncodedString()]
         ])
-        let (data, response) = try await session.data(for: request)
+        return request
+    }
+
+    private func transcribe(_ wav: Data) async throws {
+        let request = try transcription(wav)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let error as URLError where usesOwnServer && error.code != .cancelled {
+            throw Failure.serverUnreachable
+        }
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw Failure.invalidReply }
-        guard (200..<300).contains(http.statusCode) else { throw Failure.rejected(http.statusCode) }
+        guard (200..<300).contains(http.statusCode) else {
+            throw usesOwnServer ? Failure.serverRejected(http.statusCode) : Failure.rejected(http.statusCode)
+        }
         struct Transcript: Decodable { let text: String }
         guard let result = try? JSONDecoder().decode(Transcript.self, from: data) else { throw Failure.invalidReply }
         let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)

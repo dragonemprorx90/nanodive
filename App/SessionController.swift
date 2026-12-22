@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import ActionModels
 import AgentLoop
 import AVFoundation
@@ -6,6 +7,7 @@ import Foundation
 import RunnerClient
 import SonioxSpeech
 import StardiveProtocol
+import UIKit
 
 /// One voice session: microphone and speech in, actions on the phone, Dynamic Island out.
 @MainActor
@@ -20,8 +22,8 @@ final class SessionController: ObservableObject {
         var description: String {
             switch self {
             case .microphoneDenied: "Microphone access was denied."
-            case .noModelKey: "Add an OpenRouter API key in Settings to start."
-            case .missingKey(let provider): "Missing \(provider) API key. Add it in Settings or choose another model."
+            case .noModelKey: "Add an OpenRouter API key in Settings, or a Claude key and choose a Claude model."
+            case .missingKey(let provider): "Missing \(provider) key. Add it in Settings or choose another model."
             }
         }
     }
@@ -38,6 +40,22 @@ final class SessionController: ObservableObject {
     @Published var skipActionCountdowns = UserDefaults.standard.bool(forKey: "skipActionCountdowns") {
         didSet { UserDefaults.standard.set(skipActionCountdowns, forKey: "skipActionCountdowns") }
     }
+    @Published var speaksReplies = UserDefaults.standard.object(forKey: "speaksReplies") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(speaksReplies, forKey: "speaksReplies") }
+    }
+    @Published var showsCursor = UserDefaults.standard.object(forKey: "showsCursor") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsCursor, forKey: "showsCursor") }
+    }
+    @Published var eye = EyeStyle.named(UserDefaults.standard.string(forKey: "eye")) {
+        didSet {
+            guard eye != oldValue else { return }
+            UserDefaults.standard.set(eye.id, forKey: "eye")
+            UIApplication.shared.setAlternateIconName(eye.iconName) { [log] error in
+                if let error { log.add("icon not changed: \(error.localizedDescription)") }
+            }
+        }
+    }
+    let floating = FloatingScreen()
     @Published private(set) var isStarting = false
     @Published private(set) var isStopping = false
     @Published private(set) var isRunning = false
@@ -50,6 +68,7 @@ final class SessionController: ObservableObject {
     @Published private(set) var level: Float = 0
 
     private let mic = MicCapture()
+    private var speaker: ReplySpeaker?
     private var appleSpeech: SpeechPipeline?
     private var inputMonitor: AudioInputMonitor?
     private var speechTask: Task<Void, Never>?
@@ -97,7 +116,11 @@ final class SessionController: ObservableObject {
         phase = .thinking
         label = "Starting"
         heard = ""
+        floating.start(floats: showsCursor, eye: eye)
         let startup = Task {
+            if listening, speaksReplies, let server = voiceServer {
+                speaker = ReplySpeaker(server: server, mic: mic) { [log] in log.add($0) }
+            }
             let model = try makeModel()
             if listening { try prepareSpeech() }
             guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
@@ -109,7 +132,7 @@ final class SessionController: ObservableObject {
             self.phone = phone
             var config = AgentLoopConfig()
             if skipActionCountdowns { config.confirmationSeconds = 0 }
-            let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
+            let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log, floating: floating), model: model, config: config)
             self.loop = loop
             modelName = model.name
             if listening {
@@ -141,9 +164,42 @@ final class SessionController: ObservableObject {
                 guard let self, self.isRunning else { return }
                 let stats = self.mic.stats
                 self.inputMonitor?.check(buffers: stats.buffers)
+                self.speaker?.check(level: stats.level)
+                self.floating.level = stats.level
                 if self.inputMonitor?.paused == false, self.level != stats.level {
                     self.level = stats.level
                 }
+            }
+        }
+    }
+
+    /// Turns OmniDive on or off from outside the app. Only an app in front may start the microphone,
+    /// so the runner brings OmniDive there first; turning off opens nothing.
+    func toggle() async throws {
+        if isRunning || isStarting { return await stop() }
+        guard canConfigure else { return }
+        if UIApplication.shared.applicationState != .active {
+            guard let stored = SecretStore.get(.runner), let bundleID = Bundle.main.bundleIdentifier,
+                  let credentials = try? JSONDecoder().decode(RunnerCredentials.self, from: Data(stored.utf8)) else {
+                throw ToggleFailure.notPaired
+            }
+            do {
+                _ = try await RunnerClient(credentials: credentials).call("activate_app", ["bundle_id": .string(bundleID)], timeout: 10)
+            } catch {
+                throw ToggleFailure.noRunner
+            }
+            for _ in 0..<50 where UIApplication.shared.applicationState != .active { try await Task.sleep(for: .milliseconds(100)) }
+            guard UIApplication.shared.applicationState == .active else { throw ToggleFailure.noRunner }
+        }
+        await start()
+    }
+
+    enum ToggleFailure: Error, CustomLocalizedStringResourceConvertible {
+        case notPaired, noRunner
+        var localizedStringResource: LocalizedStringResource {
+            switch self {
+            case .notPaired: "Open OmniDive and tap Talk once first."
+            case .noRunner: "The runner isn’t answering. Open the runner app, then try again."
             }
         }
     }
@@ -165,6 +221,7 @@ final class SessionController: ObservableObject {
     }
 
     private func teardown() async {
+        floating.stop()
         meter?.invalidate()
         meter = nil
         inputMonitor?.stop()
@@ -172,6 +229,7 @@ final class SessionController: ObservableObject {
         work.forEach { $0.cancel() }
         work = []
         let recognizer = detachInput()
+        speaker = nil
         speechName = "off"
         let previous = loop
         loop = nil
@@ -183,6 +241,7 @@ final class SessionController: ObservableObject {
     private func detachInput() -> (any SpeechRecognizing)? {
         speechTask?.cancel()
         speechTask = nil
+        speaker?.interrupt()
         mic.stop()
         appleSpeech?.stop()
         appleSpeech = nil
@@ -226,12 +285,19 @@ final class SessionController: ObservableObject {
     /// Only Automatic may send a request to a different model after a failure.
     private func makeModel() throws -> any ActionModel {
         let log = log
+        let style = (speaker == nil ? "" : ActionPrompt.spokenStyle) + (showsCursor ? ActionPrompt.floatingWindow : "")
         func logged(_ model: ChatCompletionsActionModel) -> LoggedActionModel {
-            LoggedActionModel(model: model, log: log)
+            var configuration = model.configuration
+            configuration.replyStyle = style
+            return LoggedActionModel(model: ChatCompletionsActionModel(configuration), log: log)
         }
         let primary: (any ActionModel)?
         let secondary: (any ActionModel)?
-        if let openRouter = SecretStore.get(.openrouter) {
+        if let claude = actionChoice.claude {
+            guard let key = SecretStore.get(.claude) else { throw Failure.missingKey("Claude") }
+            primary = RetryingActionModel(logged(.claude(claude, apiKey: key, effort: actionCatalog.effort(for: actionChoice))))
+            secondary = nil
+        } else if let openRouter = SecretStore.get(.openrouter) {
             let models = actionCatalog.actionModels(for: actionChoice, apiKey: openRouter)
             primary = RetryingActionModel(logged(models.primary))
             secondary = models.fallback.map(logged)
@@ -262,11 +328,13 @@ final class SessionController: ObservableObject {
         }
         show(.confirming, "Pairing", heard: "Allow the pairing request notification from the runner.")
         let client = RunnerClient(credentials: nil)
-        let credentials = try await client.pair(clientName: "Stardive")
+        let credentials = try await client.pair(clientName: "OmniDive")
         SecretStore.set(String(decoding: try JSONEncoder().encode(credentials), as: UTF8.self), for: .runner)
         show(.thinking, "Starting", heard: "")
         return client
     }
+
+    private var voiceServer: VoiceServer? { SecretStore.get(.voiceServer).flatMap(VoiceServer.init(link:)) }
 
     private func prepareSpeech() throws {
         switch voiceChoice {
@@ -281,6 +349,12 @@ final class SessionController: ObservableObject {
             }
         case .apple:
             speechName = "apple"
+        case .server:
+            guard let server = voiceServer else {
+                throw Failure.missingKey("voice server")
+            }
+            recognizer = OpenRouterSpeechRecognizer(server: server)
+            speechName = "server"
         case .openRouter(let model):
             guard let key = SecretStore.get(.openrouter) else { throw Failure.missingKey("OpenRouter") }
             recognizer = OpenRouterSpeechRecognizer(apiKey: key, model: model)
@@ -306,7 +380,7 @@ final class SessionController: ObservableObject {
                     await self?.receive(.utterance(text), from: loop)
                 }
             }
-            try mic.start(.native(appleSpeech.append))
+            try mic.start(.native(appleSpeech.append), speaks: speaker != nil)
             try appleSpeech.start()
             return
         }
@@ -318,7 +392,7 @@ final class SessionController: ObservableObject {
                 await self?.receive(event, from: loop)
             }
         }
-        try mic.start(.pcm16 { audio in recognizer.append(pcm16: audio) })
+        try mic.start(.pcm16 { audio in recognizer.append(pcm16: audio) }, speaks: speaker != nil)
     }
 
     private func follow(_ loop: AgentLoop) {
@@ -345,10 +419,12 @@ final class SessionController: ObservableObject {
     private func receive(_ event: SpeechEvent, from loop: AgentLoop) async {
         guard self.loop === loop else { return }
         switch event {
-        case .partial(let text):
+        case .partial(let heard):
+            guard let text = own(heard) else { return }
             if phase == .listening { show(.listening, "Listening", heard: text) }
             await loop.handle(partial: text)
-        case .utterance(let text):
+        case .utterance(let heard):
+            guard let text = own(heard) else { return }
             utterances.append(text)
             log.add("heard: \(text)")
             await loop.handle(utterance: text)
@@ -357,6 +433,17 @@ final class SessionController: ObservableObject {
             problem = reason
             await stop()
         }
+    }
+
+    /// What the user said, or nil when the microphone only heard a spoken reply. Their words end the reply.
+    private func own(_ heard: String) -> String? {
+        guard let speaker else { return heard }
+        guard let text = speaker.clean(heard) else {
+            log.add("ignored its own voice")
+            return nil
+        }
+        speaker.interrupt()
+        return text
     }
 
     /// Sends text through the loop as if it had been spoken. For tests.
@@ -400,12 +487,14 @@ final class SessionController: ObservableObject {
     private func apply(_ status: AgentStatus) {
         guard inputMonitor?.paused != true else { return }
         let phase = Phase(rawValue: status.phase.rawValue) ?? .listening
+        if status.isReply { speaker?.say(status.detail) }
         let detail = status.detail.isEmpty ? (utterances.last ?? "") : status.detail
         show(phase, status.label, heard: detail, countdown: status.countdown.map { Int($0.rounded(.up)) })
     }
 
     private func show(_ phase: Phase, _ label: String, heard: String, countdown: Int? = nil) {
         self.phase = phase
+        floating.phase = phase
         self.label = label
         self.heard = heard
         island.set(.init(phase: phase, label: label, heard: heard, countdown: countdown))

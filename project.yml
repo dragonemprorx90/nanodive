@@ -1,7 +1,8 @@
+# Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 name: Stardive
 options:
   deploymentTarget:
-    iOS: "27.0"
+    iOS: "18.0"
   createIntermediateGroups: true
 packages:
   StardiveProtocol:
@@ -22,8 +23,8 @@ settings:
   base:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "9"
 targets:
   Stardive:
     type: application
@@ -39,20 +40,91 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Stardive
+        CFBundleDisplayName: OmniDive
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleIcons:
+          CFBundlePrimaryIcon:
+            CFBundleIconFiles: [AppIcon20x20, AppIcon29x29, AppIcon40x40, AppIcon60x60]
+          CFBundleAlternateIcons:
+            Eye-tomoe: {CFBundleIconFiles: [Eye-tomoe60x60]}
+            Eye-star: {CFBundleIconFiles: [Eye-star60x60]}
+            Eye-ripple: {CFBundleIconFiles: [Eye-ripple60x60]}
+            Eye-sharingan1: {CFBundleIconFiles: [Eye-sharingan160x60]}
+            Eye-sharingan2: {CFBundleIconFiles: [Eye-sharingan260x60]}
+            Eye-sharingan3: {CFBundleIconFiles: [Eye-sharingan360x60]}
+            Eye-itachi: {CFBundleIconFiles: [Eye-itachi60x60]}
+            Eye-obito: {CFBundleIconFiles: [Eye-obito60x60]}
+            Eye-madara: {CFBundleIconFiles: [Eye-madara60x60]}
+            Eye-izuna: {CFBundleIconFiles: [Eye-izuna60x60]}
+            Eye-sasuke: {CFBundleIconFiles: [Eye-sasuke60x60]}
+            Eye-shisui: {CFBundleIconFiles: [Eye-shisui60x60]}
+            Eye-sarada: {CFBundleIconFiles: [Eye-sarada60x60]}
+            Eye-fugaku: {CFBundleIconFiles: [Eye-fugaku60x60]}
+            Eye-shin: {CFBundleIconFiles: [Eye-shin60x60]}
+            Eye-indra: {CFBundleIconFiles: [Eye-indra60x60]}
+            Eye-naori: {CFBundleIconFiles: [Eye-naori60x60]}
+            Eye-naka: {CFBundleIconFiles: [Eye-naka60x60]}
+            Eye-baru: {CFBundleIconFiles: [Eye-baru60x60]}
+            Eye-rai: {CFBundleIconFiles: [Eye-rai60x60]}
+            Eye-nanashi: {CFBundleIconFiles: [Eye-nanashi60x60]}
+            Eye-proto: {CFBundleIconFiles: [Eye-proto60x60]}
+            Eye-madaraEternal: {CFBundleIconFiles: [Eye-madaraEternal60x60]}
+            Eye-sasukeEternal: {CFBundleIconFiles: [Eye-sasukeEternal60x60]}
+            Eye-indraEternal: {CFBundleIconFiles: [Eye-indraEternal60x60]}
+            Eye-rinnegan: {CFBundleIconFiles: [Eye-rinnegan60x60]}
+            Eye-rinneganSasuke: {CFBundleIconFiles: [Eye-rinneganSasuke60x60]}
+            Eye-rinneSharingan: {CFBundleIconFiles: [Eye-rinneSharingan60x60]}
+            Eye-tenTails: {CFBundleIconFiles: [Eye-tenTails60x60]}
+            Eye-momoshikiRed: {CFBundleIconFiles: [Eye-momoshikiRed60x60]}
+            Eye-momoshikiGold: {CFBundleIconFiles: [Eye-momoshikiGold60x60]}
+            Eye-urashikiRed: {CFBundleIconFiles: [Eye-urashikiRed60x60]}
+            Eye-urashikiBlue: {CFBundleIconFiles: [Eye-urashikiBlue60x60]}
+            Eye-byakugan: {CFBundleIconFiles: [Eye-byakugan60x60]}
+            Eye-byakuganGold: {CFBundleIconFiles: [Eye-byakuganGold60x60]}
+            Eye-tenseigan: {CFBundleIconFiles: [Eye-tenseigan60x60]}
+            Eye-jogan: {CFBundleIconFiles: [Eye-jogan60x60]}
+            Eye-senrigan: {CFBundleIconFiles: [Eye-senrigan60x60]}
+            Eye-ketsuryugan: {CFBundleIconFiles: [Eye-ketsuryugan60x60]}
+            Eye-shion: {CFBundleIconFiles: [Eye-shion60x60]}
+            Eye-isshiki: {CFBundleIconFiles: [Eye-isshiki60x60]}
+            Eye-sageToad: {CFBundleIconFiles: [Eye-sageToad60x60]}
+            Eye-sageImperfect: {CFBundleIconFiles: [Eye-sageImperfect60x60]}
+            Eye-sageHashirama: {CFBundleIconFiles: [Eye-sageHashirama60x60]}
+            Eye-sageKabuto: {CFBundleIconFiles: [Eye-sageKabuto60x60]}
+            Eye-sageMitsuki: {CFBundleIconFiles: [Eye-sageMitsuki60x60]}
+            Eye-sageJugo: {CFBundleIconFiles: [Eye-sageJugo60x60]}
+            Eye-sageSixPaths: {CFBundleIconFiles: [Eye-sageSixPaths60x60]}
+            Eye-sageBeast: {CFBundleIconFiles: [Eye-sageBeast60x60]}
+            Eye-orochimaru: {CFBundleIconFiles: [Eye-orochimaru60x60]}
+            Eye-shukaku: {CFBundleIconFiles: [Eye-shukaku60x60]}
+            Eye-matatabiRight: {CFBundleIconFiles: [Eye-matatabiRight60x60]}
+            Eye-matatabiLeft: {CFBundleIconFiles: [Eye-matatabiLeft60x60]}
+            Eye-isobu: {CFBundleIconFiles: [Eye-isobu60x60]}
+            Eye-sonGoku: {CFBundleIconFiles: [Eye-sonGoku60x60]}
+            Eye-kokuo: {CFBundleIconFiles: [Eye-kokuo60x60]}
+            Eye-chomei: {CFBundleIconFiles: [Eye-chomei60x60]}
+            Eye-gyuki: {CFBundleIconFiles: [Eye-gyuki60x60]}
+            Eye-kurama: {CFBundleIconFiles: [Eye-kurama60x60]}
+            Eye-chakraMode: {CFBundleIconFiles: [Eye-chakraMode60x60]}
+            Eye-beastMode: {CFBundleIconFiles: [Eye-beastMode60x60]}
+            Eye-baryon: {CFBundleIconFiles: [Eye-baryon60x60]}
         UILaunchScreen: {}
-        NSMicrophoneUsageDescription: Stardive listens for your spoken instructions while a session is running.
-        NSSpeechRecognitionUsageDescription: Stardive turns your speech into instructions on this iPhone.
+        NSMicrophoneUsageDescription: OmniDive listens for your spoken instructions while a session is running.
+        NSSpeechRecognitionUsageDescription: OmniDive turns your speech into instructions on this iPhone.
         NSSupportsLiveActivities: true
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+          # Plain http to the user's own server: Tailscale encrypts the connection.
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).stardive
+        PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).omnidive
         TARGETED_DEVICE_FAMILY: "1"
   StardiveTests:
     type: bundle.unit-test
@@ -63,7 +135,7 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).stardive.tests
+        PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).omnidive.tests
   StardiveWidgets:
     type: app-extension
     platform: iOS
@@ -71,14 +143,14 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
-        CFBundleDisplayName: Stardive
+        CFBundleDisplayName: OmniDive
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).stardive.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).omnidive.widgets
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: true
 schemes:

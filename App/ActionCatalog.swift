@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import ActionModels
 import Foundation
 import Observation
@@ -28,6 +29,17 @@ struct CatalogModel: Codable, Identifiable {
         let mandatory = reasoning?["mandatory"] as? Bool == true
         efforts = levels.filter { listed.contains($0) && ($0 != "none" || !mandatory) }
         defaultEffort = reasoning?["default_effort"] as? String
+    }
+
+    /// Prices are Anthropic's per-token rates in December 2026.
+    static let claude: [CatalogModel] = ClaudeModel.allCases.map { model in
+        let (name, input, output) = switch model {
+        case .opus: ("Opus 5.6", "0.000004", "0.00002")
+        case .sonnet: ("Sonnet 5.6", "0.000002", "0.00001")
+        case .haiku: ("Haiku 5.5", "0.0000001", "0.0000005")
+        }
+        return CatalogModel(id: model.catalogID, label: "Claude: Claude \(name)", prompt: input, completion: output,
+                            reasoning: ["supported_efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "low"])
     }
 
     static func price(_ value: String?) -> String {
@@ -99,7 +111,7 @@ final class ActionCatalog {
     }
 
     func model(_ id: String) -> CatalogModel {
-        models.first { $0.id == id } ?? CatalogModel(id: id)
+        (CatalogModel.claude + models).first { $0.id == id } ?? CatalogModel(id: id)
     }
 
     func effort(for choice: ActionChoice) -> String? {

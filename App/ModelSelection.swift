@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import ActionModels
 import Foundation
 import SonioxSpeech
@@ -25,9 +26,22 @@ extension OpenRouterRouting {
     }
 }
 
+extension ClaudeModel {
+    /// Catalog ids are "author/model"; OpenRouter's own Claude ids start with "anthropic/".
+    var catalogID: String { "claude/" + rawValue }
+
+    init?(catalogID: String) {
+        guard catalogID.hasPrefix("claude/") else { return nil }
+        self.init(rawValue: String(catalogID.dropFirst("claude/".count)))
+    }
+}
+
 enum ActionChoice: Equatable, RawRepresentable {
     case automatic
     case model(String)
+
+    /// The model to call with the user's own Claude key, or nil for OpenRouter.
+    var claude: ClaudeModel? { ClaudeModel(catalogID: primaryID) }
 
     var primaryID: String {
         self == .automatic ? ActionPreset.deepSeek.rawValue : rawValue
@@ -55,7 +69,7 @@ enum ActionChoice: Equatable, RawRepresentable {
 }
 
 enum VoiceChoice: Hashable, RawRepresentable {
-    case automatic, soniox, apple
+    case automatic, soniox, apple, server
     case openRouter(OpenRouterSpeechRecognizer.Model)
 
     init?(rawValue: String) {
@@ -63,6 +77,7 @@ enum VoiceChoice: Hashable, RawRepresentable {
         case "automatic": self = .automatic
         case "soniox": self = .soniox
         case "apple": self = .apple
+        case "server": self = .server
         default:
             guard let model = OpenRouterSpeechRecognizer.Model(rawValue: rawValue) else { return nil }
             self = .openRouter(model)
@@ -74,6 +89,7 @@ enum VoiceChoice: Hashable, RawRepresentable {
         case .automatic: "automatic"
         case .soniox: "soniox"
         case .apple: "apple"
+        case .server: "server"
         case .openRouter(let model): model.rawValue
         }
     }
@@ -83,6 +99,7 @@ enum VoiceChoice: Hashable, RawRepresentable {
         case .automatic: "Automatic"
         case .soniox: "Soniox Realtime"
         case .apple: "Apple Speech"
+        case .server: "My server"
         case .openRouter(.scribeLive): "Scribe v3 Live"
         case .openRouter(.scribeRealtime): "Scribe v2 Realtime"
         case .openRouter(.whisperTurbo): "Whisper v3 Turbo"

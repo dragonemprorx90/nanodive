@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import XCTest
 @testable import Stardive
 
@@ -9,17 +10,26 @@ final class ProviderKeyTests: XCTestCase {
         }
     }
 
-    func testConnectionRequestsOnlySendTheKeyToItsProvider() {
+    func testConnectionRequestsOnlySendTheKeyToItsProvider() throws {
         for (provider, endpoint) in [
             (KeyProvider.openRouter, "https://openrouter.ai/api/v1/key"),
             (.soniox, "https://api.soniox.com/v1/models")
         ] {
-            let request = provider.request(key: "example-key")
+            let request = try XCTUnwrap(provider.request(key: "example-key"))
             XCTAssertEqual(request.url?.absoluteString, endpoint)
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertNil(request.httpBody)
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer example-key")
         }
+    }
+
+    func testClaudeKeyCheck() throws {
+        let request = try XCTUnwrap(KeyProvider.claude.request(key: "example-key"))
+        XCTAssertEqual(request.url?.absoluteString, "https://api.anthropic.com/v1/models")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), "example-key")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertEqual(KeyProvider.claude.result(status: 200, data: Data(#"{"data":[{"id":"claude-opus-5-6"}]}"#.utf8)), .accepted)
+        XCTAssertNotEqual(KeyProvider.claude.result(status: 200, data: Data(#"{"data":{"label":"x"}}"#.utf8)), .accepted)
     }
 
     func testChecksRequireAnAuthenticatedProviderReply() {

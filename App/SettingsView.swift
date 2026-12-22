@@ -1,3 +1,5 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
+import ActionModels
 import SwiftUI
 
 struct SettingsView: View {
@@ -7,7 +9,30 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
+                Section {
+                    NavigationLink {
+                        EyePicker(eye: $session.eye)
+                    } label: {
+                        HStack(spacing: 14) {
+                            LiveEye(eye: session.eye, share: 0.38)
+                                .frame(width: 64, height: 64)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                            VStack(alignment: .leading) {
+                                Text(session.eye.title)
+                                Text(session.eye.group.rawValue)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("eye")
+                } header: {
+                    Text("Eye")
+                } footer: {
+                    Text("Changes the voice screen and the app’s icon.")
+                }
+
                 Section {
                     ForEach(KeyProvider.allCases, id: \.self) { provider in
                         ProviderRow(provider: provider)
@@ -25,6 +50,23 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Speak replies", isOn: $session.speaksReplies)
+                        .disabled(!session.canConfigure)
+                        .accessibilityIdentifier("speak-replies")
+                } header: {
+                    Text("Voice Replies")
+                } footer: {
+                    Text("Needs your voice server. Talk at any time to interrupt a reply.")
+                }
+
+                Section {
+                    Toggle("Floating cursor", isOn: $session.showsCursor)
+                        .accessibilityIdentifier("floating-cursor")
+                } footer: {
+                    Text("Shows a small floating window with the screen OmniDive sees and its cursor. Swipe it to the side of the screen to tuck it away.")
+                }
+
+                Section {
                     Toggle("Skip action countdowns", isOn: Binding(
                         get: { session.skipActionCountdowns },
                         set: { skip in
@@ -39,14 +81,14 @@ struct SettingsView: View {
                             session.skipActionCountdowns = true
                         }
                     } message: {
-                        Text("Stardive can send messages, post, make payments, or delete items immediately, even if it misunderstands you. You won’t have time to cancel. This stays on until you turn it off.")
+                        Text("OmniDive can send messages, post, make payments, or delete items immediately, even if it misunderstands you. You won’t have time to cancel. This stays on until you turn it off.")
                     }
                 } header: {
                     Text("Safety")
                 } footer: {
                     Text(session.skipActionCountdowns
                          ? "Actions run without a countdown. Turn this off to restore the time to cancel."
-                         : "By default, Stardive gives you three seconds to cancel actions it identifies as risky.")
+                         : "By default, OmniDive gives you three seconds to cancel actions it identifies as risky.")
                 }
 
                 Section("Diagnostics") {
@@ -70,7 +112,7 @@ private struct RecentTapsView: View {
     @State private var taps: [String] = []
 
     var body: some View {
-        List {
+        ThemedForm {
             if taps.isEmpty {
                 Text("No recent taps").foregroundStyle(.secondary)
             } else {
@@ -92,6 +134,44 @@ private struct RecentTapsView: View {
     }
 }
 
+private extension KeyProvider {
+    var icon: String {
+        switch self {
+        case .claude: "sparkle"
+        case .openRouter: "arrow.triangle.branch"
+        case .soniox: "waveform"
+        case .voiceServer: "server.rack"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .claude: .crimson
+        case .openRouter: .violet
+        case .soniox: .magenta
+        case .voiceServer: .indigo
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .claude: "Actions, billed to your Claude API credit"
+        case .openRouter: "Actions and voice input"
+        case .soniox: "Optional live transcription"
+        case .voiceServer: "Voice input and spoken replies"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .claude: "Claude powers actions with your own API credit. Voice input can use Apple Speech for free."
+        case .openRouter: "OpenRouter powers actions and can also transcribe your voice."
+        case .soniox: "Soniox transcribes as you speak. Without a key, Automatic uses Apple Speech."
+        case .voiceServer: "Paste the server’s link, like http://key@server:8772. Your voice goes only to that server."
+        }
+    }
+}
+
 private struct ProviderRow: View {
     let provider: KeyProvider
     @State private var saved = false
@@ -101,14 +181,15 @@ private struct ProviderRow: View {
             KeyEditor(provider: provider, saved: $saved)
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: provider == .openRouter ? "arrow.triangle.branch" : "waveform")
+                Image(systemName: provider.icon)
+                    .symbolEffect(.bounce, value: saved)
                     .font(.body.weight(.medium))
                     .foregroundStyle(.white)
                     .frame(width: 34, height: 34)
-                    .background(provider == .openRouter ? Color.blue : Color.indigo, in: .rect(cornerRadius: 9))
+                    .background(provider.tint, in: .rect(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(provider.rawValue)
-                    Text(provider == .openRouter ? "Actions and voice input" : "Optional live transcription")
+                    Text(provider.summary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -140,10 +221,10 @@ private struct KeyEditor: View {
     @State private var storageError: String?
 
     private var editing: Bool { !saved || replacing }
-    private var input: String? { KeyProvider.cleaned(draft) }
+    private var input: String? { KeyProvider.cleaned(draft).flatMap { provider.accepts($0) ? $0 : nil } }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 if editing {
                     HStack {
@@ -156,7 +237,7 @@ private struct KeyEditor: View {
                             .onChange(of: draft) { resetFeedback() }
                     }
                     if !draft.isEmpty && input == nil {
-                        Text("Enter a single key without spaces.").foregroundStyle(.red)
+                        Text(provider == .voiceServer ? "Enter the whole link, starting with http://" : "Enter a single key without spaces.").foregroundStyle(.red)
                     }
                     Button(replacing ? "Save Replacement" : "Save Key", action: save)
                         .disabled(input == nil || result == .rejected)
@@ -178,9 +259,7 @@ private struct KeyEditor: View {
                 if replacing {
                     Text("The saved key stays in use until you save its replacement.")
                 } else {
-                    Text(provider == .openRouter
-                         ? "OpenRouter powers actions and can also transcribe your voice."
-                         : "Soniox transcribes as you speak. Without a key, Automatic uses Apple Speech.")
+                    Text(provider.explanation)
                 }
             }
 
@@ -207,8 +286,10 @@ private struct KeyEditor: View {
             }
 
             Section {
-                Link(destination: provider.dashboard) {
-                    Label("Get API key from \(provider.rawValue)", systemImage: "arrow.up.right.square")
+                if let dashboard = provider.dashboard {
+                    Link(destination: dashboard) {
+                        Label("Get API key from \(provider.rawValue)", systemImage: "arrow.up.right.square")
+                    }
                 }
                 if !editing {
                     Button("Remove Key", role: .destructive) { confirmingRemoval = true }
@@ -260,6 +341,11 @@ private struct KeyEditor: View {
         }
         saved = true
         finishEditing()
+        // Automatic only knows OpenRouter's models, so a Claude key on its own needs a Claude model chosen.
+        if provider == .claude, session.actionChoice == .automatic, SecretStore.get(.openrouter) == nil {
+            session.actionChoice = .model(ClaudeModel.opus.catalogID)
+        }
+        if provider == .voiceServer, session.voiceChoice == .automatic { session.voiceChoice = .server }
         session.settingsDidChange()
     }
 

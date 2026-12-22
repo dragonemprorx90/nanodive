@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import AVFoundation
 import SonioxSpeech
 
@@ -12,6 +13,8 @@ final class MicCapture {
     }
 
     private(set) var engine: AVAudioEngine?
+    /// Plays spoken replies through the engine that hears, so echo cancelling knows what to remove.
+    private(set) var player: AVAudioPlayerNode?
     private let lock = NSLock()
     private var buffers = 0
     private var latestLevel: Float = 0
@@ -22,16 +25,24 @@ final class MicCapture {
         return (buffers, latestLevel)
     }
 
-    func start(_ output: Output = .meterOnly) throws {
+    func start(_ output: Output = .meterOnly, speaks: Bool = false) throws {
         guard engine == nil else { return }
         let session = AVAudioSession.sharedInstance()
         // Mixing keeps other apps' audio playing while we listen.
-        try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker])
+        try session.setCategory(.playAndRecord, mode: speaks ? .voiceChat : .default, options: [.mixWithOthers, .defaultToSpeaker])
         try session.setActive(true)
 
         do {
             let engine = AVAudioEngine()
             let input = engine.inputNode
+            if speaks {
+                try input.setVoiceProcessingEnabled(true)
+                input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+                let player = AVAudioPlayerNode()
+                engine.attach(player)
+                engine.connect(player, to: engine.mainMixerNode, format: VoiceServer.speechFormat)
+                self.player = player
+            }
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0,
                   format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else {
@@ -39,7 +50,7 @@ final class MicCapture {
             }
             let tap = Tap(output: output, sampleRate: format.sampleRate)
             let size: AVAudioFrameCount = if case .native = output { 1024 } else { 2048 }
-            try input.installAudioTap(onBus: 0, bufferSize: size, format: format) { [weak self] buffer, _ in
+            input.installTap(onBus: 0, bufferSize: size, format: format) { [weak self] buffer, _ in
                 guard let self, let level = tap.receive(buffer) else { return }
                 self.lock.withLock {
                     self.buffers += 1
@@ -50,6 +61,7 @@ final class MicCapture {
             engine.prepare()
             try engine.start()
         } catch {
+            player = nil
             if engine != nil { stop() }
             else { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
             throw error
@@ -59,6 +71,8 @@ final class MicCapture {
     func stop() {
         guard let engine else { return }
         self.engine = nil
+        player?.stop()
+        player = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -81,19 +95,18 @@ final class MicCapture {
             }
         }
 
-        func receive(_ buffer: AVReadOnlyAudioPCMBuffer) -> Float? {
-            guard buffer.frameLength > 0, case .float(let channel) = buffer.channelData(0) else { return nil }
-            return channel.withUnsafeBufferPointer { samples in
-                var sum: Float = 0
-                for sample in samples { sum += sample * sample }
-                switch output {
-                case .pcm16(let send):
-                    if let data = converter?.convert(samples) { send(data) }
-                case .native(let send): send(AVAudioPCMBuffer(copying: buffer))
-                case .meterOnly: break
-                }
-                return min(1, (sum / Float(samples.count)).squareRoot() * 8)
+        func receive(_ buffer: AVAudioPCMBuffer) -> Float? {
+            guard buffer.frameLength > 0, let channel = buffer.floatChannelData?[0] else { return nil }
+            let samples = UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))
+            var sum: Float = 0
+            for sample in samples { sum += sample * sample }
+            switch output {
+            case .pcm16(let send):
+                if let data = converter?.convert(samples) { send(data) }
+            case .native(let send): send(buffer)
+            case .meterOnly: break
             }
+            return min(1, (sum / Float(samples.count)).squareRoot() * 8)
         }
     }
 }

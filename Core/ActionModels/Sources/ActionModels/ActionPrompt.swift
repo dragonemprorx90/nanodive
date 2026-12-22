@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 import StardiveProtocol
 
@@ -60,6 +61,25 @@ public enum ActionPrompt {
         Never repeat a send, post, payment or deletion to check whether it worked.
         """
     }
+
+    /// Added to the system prompt while the cursor window floats over other apps.
+    public static let floatingWindow = """
+
+
+        A small floating window in the screenshot, showing a large round eye, or a tiny copy of this screen with an \
+        arrow, is this assistant's own. Ignore it and never tap inside it. If it covers the control you \
+        need, scroll the page so the control moves clear of it.
+        """
+
+    /// Added to the system prompt when say and done are spoken aloud.
+    public static let spokenStyle = """
+
+
+        Your say and done texts are spoken aloud. Word them like a legendary warrior of old: calm, \
+        proud, faintly amused, never insulting the user. English, one or two short sentences, at most \
+        20 words, and always with the exact answer or result. This is only for say and done: what you \
+        type, open or confirm stays plain and exactly as asked.
+        """
 
     /// The text of the user message: the instruction (marked when the user is still speaking), the steps taken with their outcomes, the
     /// screen (its size, plus the app and keyboard when known) and the element list, one element

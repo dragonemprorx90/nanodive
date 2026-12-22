@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 import StardiveProtocol
 import XCTest
@@ -108,6 +109,29 @@ final class OpenRouterSpeechTests: XCTestCase {
             let decoded = try XCTUnwrap(Data(base64Encoded: XCTUnwrap(input["data"])))
             XCTAssertEqual(decoded.dropFirst(44), speech + silence)
         }
+    }
+
+    func testVoiceServerLink() {
+        XCTAssertNotNil(VoiceServer(link: "http://secret@server.example:8772"))
+        for bad in ["", "secret", "server.example:8772", "http://server.example:8772", "ftp://secret@server.example",
+                    "http://secret@", "http://a:b@server.example", "http://secret@server.example/other"] {
+            XCTAssertNil(VoiceServer(link: bad), bad)
+        }
+    }
+
+    func testOwnServerGetsTheClipAndTheKeyOnlyInTheHeader() async throws {
+        let server = try XCTUnwrap(VoiceServer(link: "http://secret@server.example:8772/"))
+        let recognizer = OpenRouterSpeechRecognizer(server: server, session: TranscriptionStub.session())
+        let recorder = EventRecorder(recognizer.events)
+        try await recognizer.start(sampleRate: 16_000)
+        recognizer.append(pcm16: speech + silence + speech + silence + speech + silence)
+        try await eventually { recorder.finished }
+        XCTAssertEqual(recorder.utterances, ["Go home"])
+        XCTAssertEqual(recorder.failures, ["Your voice server failed (HTTP 429)."])
+        let request = try XCTUnwrap(TranscriptionStub.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "http://server.example:8772/hear")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
     }
 
     func testStopWhileWaitingForTranscriptCancelsRequest() async throws {

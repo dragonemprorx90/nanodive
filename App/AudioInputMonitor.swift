@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import AVFoundation
 
 /// One monitor per session. A stopped engine can leave a perfectly healthy speech
@@ -23,40 +24,49 @@ final class AudioInputMonitor {
         self.pause = pause
         self.resume = resume
         self.fail = fail
-        observe(AVAudioSession.didBecomeInactiveNotification) { monitor, notification in
-            guard let context = notification.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext else { return }
-            monitor.deactivated(by: context.source)
-        }
-        observe(AVAudioSession.resumptionRecommendationNotification) { monitor, notification in
-            guard let context = notification.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext else { return }
-            monitor.resumption(context.recommendation)
+        observe(AVAudioSession.interruptionNotification) { monitor, notification in
+            guard let info = notification.userInfo,
+                  let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
+            switch AVAudioSession.InterruptionType(rawValue: raw) {
+            case .began:
+                // An unplugged microphone may never send .ended; the route change recovers it.
+                let reason = info[AVAudioSessionInterruptionReasonKey] as? UInt
+                guard reason != AVAudioSession.InterruptionReason.routeDisconnected.rawValue else { return }
+                monitor.interruptionBegan()
+            case .ended:
+                let options = AVAudioSession.InterruptionOptions(rawValue: info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+                monitor.interruptionEnded(shouldResume: options.contains(.shouldResume))
+            default: break
+            }
         }
         observe(AVAudioSession.routeChangeNotification) { monitor, notification in
             guard let raw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt else { return }
             switch AVAudioSession.RouteChangeReason(rawValue: raw) {
-            case .newDeviceAvailable, .oldDeviceUnavailable, .routeConfigurationChange, .noSuitableRouteForCategory:
+            case .newDeviceAvailable, .oldDeviceUnavailable, .noSuitableRouteForCategory:
+                monitor.recover()
+            case .routeConfigurationChange where engine()?.isRunning != true:
+                // Echo cancelling posts this for its own start; an engine that still runs needs no restart.
                 monitor.recover()
             default: break
             }
         }
         observe(.AVAudioEngineConfigurationChange) { monitor, notification in
-            guard let current = engine(), notification.object as? AVAudioEngine === current else { return }
+            guard let current = engine(), notification.object as? AVAudioEngine === current, !current.isRunning else { return }
             monitor.recover()
         }
         observe(AVAudioSession.mediaServicesWereResetNotification) { monitor, _ in monitor.recover() }
     }
 
-    func deactivated(by source: AVAudioSession.DeactivationSource) {
-        // Replacing our own tap deactivates the session too. Only the system can interrupt it.
-        guard source == .system, !interrupted, !observers.isEmpty else { return }
+    private func interruptionBegan() {
+        guard !interrupted, !observers.isEmpty else { return }
         interrupted = true
         suspend()
     }
 
-    func resumption(_ recommendation: AVAudioSession.ResumptionRecommendation) {
+    private func interruptionEnded(shouldResume: Bool) {
         guard interrupted, !observers.isEmpty else { return }
         interrupted = false
-        if recommendation == .shouldResume {
+        if shouldResume {
             recover()
         } else {
             failed("Microphone interrupted. Tap Talk to start again.")

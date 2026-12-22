@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import SwiftUI
 
 struct ProviderEndpoint: Identifiable {
@@ -42,7 +43,7 @@ struct ProviderPicker: View {
     @State private var query = ""
 
     var body: some View {
-        List {
+        ThemedForm {
             Section {
                 option(nil, title: "Use routing preference", detail: catalog.routing.title)
             } footer: {

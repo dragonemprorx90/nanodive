@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 
 public enum OpenRouterRouting: String, CaseIterable, Sendable {
@@ -11,7 +12,27 @@ public enum ActionPreset: String, CaseIterable, Sendable {
     case opus = "anthropic/claude-opus-5.5"
 }
 
+/// Models reached directly with the user's Claude API key.
+public enum ClaudeModel: String, CaseIterable, Sendable {
+    case opus = "claude-opus-5-6"
+    case sonnet = "claude-sonnet-5-6"
+    case haiku = "claude-haiku-5-5"
+}
+
 extension ChatCompletionsActionModel {
+    /// `effort` defaults to low because the user waits for every look. `max_tokens` includes thinking.
+    public static func claude(_ model: ClaudeModel, apiKey: String, effort: String? = nil) -> ChatCompletionsActionModel {
+        var extraBody: [String: JSONValue] = [
+            "max_tokens": 16000, "output_config": ["effort": .string(effort ?? "low")],
+        ]
+        // Another Claude model answers when a safety check wrongly declines; Haiku has no such fallback.
+        if model != .haiku { extraBody["fallbacks"] = "default" }
+        return ChatCompletionsActionModel(Configuration(
+            endpoint: URL(string: "https://api.anthropic.com/v1/messages")!,
+            apiKey: apiKey, model: model.rawValue, extraBody: extraBody, api: .claude
+        ))
+    }
+
     /// How long inkling-2-small reasons before it answers. Reasoning always stays on: with it
     /// off, the model leaked its thinking into the answer.
     public enum InklingReasoning: String, Sendable {

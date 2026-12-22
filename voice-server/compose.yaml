@@ -1,0 +1,13 @@
+# Stardive's voice server for OmniDive. Its Dockerfile starts from a local image, recog-hear: any Python image with faster-whisper does.
+# model/ = the files of huggingface.co/Systran/faster-whisper-small.
+# speak/ = kokoro-v1.0.onnx and voices-v1.0.bin from github.com/thewh1teagle/kokoro-onnx (model-files-v1.0).
+services:
+  voice:
+    build: .
+    container_name: stardive-voice
+    restart: unless-stopped
+    ports: ["8772:8772"]
+    env_file: .env  # VOICE_KEY
+    volumes: ["./server.py:/srv/server.py:ro", "./model:/model:ro", "./speak:/speak:ro"]
+    command: ["python", "/srv/server.py"]
+    mem_limit: 2500m

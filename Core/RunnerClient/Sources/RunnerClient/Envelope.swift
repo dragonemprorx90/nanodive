@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import CryptoKit
 import Foundation
 
@@ -83,7 +84,7 @@ enum Envelope {
             var mac = keyed
             mac.update(data: block)
             let end = min(offset + 32, output.count)
-            Data(mac.finalize()).withUnsafeBytes { stream in
+            Data(mac.finalize()).withUnsafeBytes { (stream: UnsafeRawBufferPointer) in
                 for i in offset..<end { output[i] ^= stream[i - offset] }
             }
             offset = end

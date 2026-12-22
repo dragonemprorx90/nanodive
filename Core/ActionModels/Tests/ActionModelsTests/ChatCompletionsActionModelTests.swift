@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import XCTest
 import StardiveProtocol
 @testable import ActionModels
@@ -246,6 +247,75 @@ final class ChatCompletionsActionModelTests: XCTestCase {
         }
         XCTAssertEqual(RecordedStreamTests.actions(in: events), [.tap(element: 1), .tapPoint(x: 376, y: 870)])
         XCTAssertNotNil(RecordedStreamTests.timing(in: events))
+    }
+
+    // MARK: - Claude
+
+    private func claude(_ model: ClaudeModel = .opus) -> ChatCompletionsActionModel {
+        ChatCompletionsActionModel(ChatCompletionsActionModel.claude(model, apiKey: key).configuration, session: StubURLProtocol.session())
+    }
+
+    func testClaudeRequestShape() throws {
+        let request = try claude().makeURLRequest(for: .init(instruction: "Open Calculator", observation: screen))
+        XCTAssertEqual(request.url?.absoluteString, "https://api.anthropic.com/v1/messages")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), key)
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-version"), "2026-10-21")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-beta"), "server-side-fallback-2026-07-01")
+        let json = try body(of: request)
+        XCTAssertEqual(json["model"] as? String, "claude-opus-5-6")
+        XCTAssertEqual(json["fallbacks"] as? String, "default")
+        XCTAssertEqual(json["output_config"] as? [String: String], ["effort": "low"])
+        XCTAssertEqual((json["system"] as? [[String: Any]])?.first?["text"] as? String, ActionPrompt.system())
+        let messages = try XCTUnwrap(json["messages"] as? [[String: Any]])
+        XCTAssertEqual(messages.count, 1)
+        let parts = try XCTUnwrap(messages[0]["content"] as? [[String: Any]])
+        XCTAssertEqual(parts.map { $0["type"] as? String }, ["image", "text"])
+        XCTAssertEqual((parts[0]["source"] as? [String: String])?["media_type"], "image/jpeg")
+
+        let haiku = try claude(.haiku).makeURLRequest(for: .init(instruction: "x", observation: screen))
+        XCTAssertNil(haiku.value(forHTTPHeaderField: "anthropic-beta"))
+        XCTAssertNil(try body(of: haiku)["fallbacks"], "Haiku rejects a fallback list")
+    }
+
+    func testReplyStyleIsAddedToTheSystemPrompt() throws {
+        var configuration = ChatCompletionsActionModel.claude(.opus, apiKey: key).configuration
+        configuration.replyStyle = ActionPrompt.spokenStyle
+        let request = try ChatCompletionsActionModel(configuration).makeURLRequest(for: .init(instruction: "x", observation: screen))
+        let system = (try body(of: request)["system"] as? [[String: Any]])?.first?["text"] as? String
+        XCTAssertEqual(system, ActionPrompt.system() + ActionPrompt.spokenStyle)
+    }
+
+    func testClaudeStream() async throws {
+        StubURLProtocol.script(.init(chunks: [RecordedStreamTests.stream([
+            #"{"type":"message_start","message":{"id":"msg_1","type":"message","usage":{"input_tokens":100,"cache_read_input_tokens":900,"output_tokens":1}}}"#,
+            #"{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"abc"}}"#,
+            #"{"type":"ping"}"#,
+            #"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"tap 1\ntap_xy 376 "}}"#,
+            #"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"870"}}"#,
+            #"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":12}}"#,
+            #"{"type":"message_stop"}"#,
+        ])]))
+        var events: [ModelEvent] = []
+        for try await event in claude().actions(for: .init(instruction: "x", observation: screen)) { events.append(event) }
+        XCTAssertEqual(RecordedStreamTests.actions(in: events), [.tap(element: 1), .tapPoint(x: 376, y: 870)])
+        XCTAssertEqual(RecordedStreamTests.timing(in: events)?.promptTokens, 1000)
+        XCTAssertEqual(RecordedStreamTests.timing(in: events)?.completionTokens, 12)
+    }
+
+    func testClaudeStreamFailures() async {
+        let cases: [(String, ActionModelError)] = [
+            (#"{"type":"message_delta","delta":{"stop_reason":"refusal"}}"#, .badReply("Claude declined this request")),
+            (#"{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}"#, .badReply("the token limit (max_tokens) ended the reply before any action")),
+            (#"{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}"#, .rateLimited(retryAfter: nil, message: "slow down")),
+            (#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#, .badReply("the endpoint reported an error in the stream: Overloaded")),
+        ]
+        for (payload, expected) in cases {
+            StubURLProtocol.script(.init(chunks: [RecordedStreamTests.stream([payload])]))
+            let error = await failure(of: claude())
+            XCTAssertEqual(error as? ActionModelError, expected)
+        }
     }
 
     func testRateLimitCarriesRetryAfterAndMessage() async {

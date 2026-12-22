@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 import StardiveProtocol
 
@@ -50,6 +51,12 @@ extension Action {
 }
 
 extension AgentStatus {
+    /// Whether `detail` is an answer, a result or a problem to tell the user, not their own words.
+    public var isReply: Bool {
+        phase == .error || (phase == .acting && label == Action.say(text: "").statusLabel)
+            || (phase == .done && label == Self.done("").label)
+    }
+
     static let listening = AgentStatus(phase: .listening, label: "Listening")
 
     static func thinking(about heard: String) -> AgentStatus {

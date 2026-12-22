@@ -1,5 +1,7 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import ActivityKit
 import Foundation
+import UIKit
 
 /// Owns the session's Live Activity and keeps updates to a rate the system accepts.
 @MainActor
@@ -11,6 +13,7 @@ final class IslandController {
     private var wanted: State?
     private var flush: Task<Void, Never>?
     private var lastUpdate = Date.distantPast
+    private var hasIsland = true
     private(set) var updatesSent = 0
     private(set) var lastError = ""
 
@@ -20,12 +23,13 @@ final class IslandController {
     var isShowing: Bool { activity != nil }
 
     func start(_ state: State) async {
+        hasIsland = Self.phoneHasIsland
         // A crash or a force quit can leave an old activity behind.
         for old in Activity<StardiveActivityAttributes>.activities {
             await old.end(nil, dismissalPolicy: .immediate)
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            lastError = "Live Activities are turned off for Stardive."
+            lastError = "Live Activities are turned off for OmniDive."
             return
         }
         do {
@@ -64,11 +68,20 @@ final class IslandController {
         wanted = nil
     }
 
+    /// iOS has no API for this. The top inset is 59 points or more on phones with a Dynamic
+    /// Island and at most 50 on phones with a notch or a Home button.
+    private static var phoneHasIsland: Bool {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return (windows.map(\.safeAreaInsets.top).max() ?? 0) > 54
+    }
+
     private func send() async {
         flush = nil
         guard let activity, let wanted, wanted != shown else { return }
         let countdownBegan = wanted.countdown != nil && shown?.countdown == nil
-        let alert = countdownBegan ? AlertConfiguration(title: "Stardive", body: LocalizedStringResource(stringLiteral: wanted.heard), sound: .default) : nil
+        // Without an island nothing shows over other apps, so results come down as a banner too.
+        let finished = !hasIsland && wanted.phase != shown?.phase && (wanted.phase == .done || wanted.phase == .error)
+        let alert = countdownBegan || finished ? AlertConfiguration(title: "OmniDive", body: LocalizedStringResource(stringLiteral: wanted.heard), sound: .default) : nil
         await activity.update(ActivityContent(state: wanted, staleDate: nil), alertConfiguration: alert)
         shown = wanted
         lastUpdate = .now

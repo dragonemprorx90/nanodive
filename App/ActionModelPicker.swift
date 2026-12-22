@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import ActionModels
 import SwiftUI
 
@@ -11,7 +12,7 @@ struct ActionModelPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedForm {
                 if !searching {
                     preferences
                 }
@@ -48,27 +49,29 @@ struct ActionModelPicker: View {
         let model = catalog.model(choice.primaryID)
         let provider = catalog.provider(for: choice)
         Section {
-            if provider == nil {
-                Picker(selection: $catalog.routing) {
-                    ForEach(OpenRouterRouting.allCases, id: \.self) { route in
-                        Text(route.title).tag(route)
+            if choice.claude == nil {
+                if provider == nil {
+                    Picker(selection: $catalog.routing) {
+                        ForEach(OpenRouterRouting.allCases, id: \.self) { route in
+                            Text(route.title).tag(route)
+                        }
+                    } label: {
+                        Label("Routing", systemImage: "arrow.triangle.branch")
                     }
-                } label: {
-                    Label("Routing", systemImage: "arrow.triangle.branch")
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("action-routing")
                 }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("action-routing")
-            }
-            NavigationLink {
-                ProviderPicker(catalog: catalog, choice: choice)
-            } label: {
-                LabeledContent {
-                    Text(provider ?? "Automatic").lineLimit(1)
+                NavigationLink {
+                    ProviderPicker(catalog: catalog, choice: choice)
                 } label: {
-                    Label("Provider", systemImage: "server.rack")
+                    LabeledContent {
+                        Text(provider ?? "Automatic").lineLimit(1)
+                    } label: {
+                        Label("Provider", systemImage: "server.rack")
+                    }
                 }
+                .accessibilityIdentifier("action-provider")
             }
-            .accessibilityIdentifier("action-provider")
             if let levels = model.efforts, !levels.isEmpty {
                 let effort = Binding<String?>(
                     get: { catalog.effort(for: choice) },
@@ -89,7 +92,9 @@ struct ActionModelPicker: View {
         } header: {
             Text(choice == .automatic ? "Automatic · \(model.name)" : model.name)
         } footer: {
-            if provider != nil {
+            if choice.claude != nil {
+                Text("Uses your Claude API key and credit.")
+            } else if provider != nil {
                 Text("This provider overrides routing. Choose “Use routing preference” to reset it.")
             } else if catalog.routing == .ultrafast {
                 Text("Ultra Fast may cost more. Falls back to priority, then standard endpoints.")
@@ -140,11 +145,12 @@ struct ActionModelPicker: View {
         let favorites = catalog.favorites.map(catalog.model)
         let recommended = ActionPreset.allCases.map { catalog.model($0.rawValue) }
             .filter { !catalog.favorites.contains($0.id) }
+        let claude = CatalogModel.claude.filter { !catalog.favorites.contains($0.id) }
         let other = catalog.models.filter {
             ActionPreset(rawValue: $0.id) == nil && !catalog.favorites.contains($0.id)
         }
         if searching {
-            let results = (favorites + recommended + other).filter { $0.matches(query) }
+            let results = (favorites + claude + recommended + other).filter { $0.matches(query) }
             if results.isEmpty && !catalog.loading {
                 ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
             } else {
@@ -152,6 +158,7 @@ struct ActionModelPicker: View {
             }
         } else {
             section("Favorites", models: favorites)
+            section("Claude · Your API key", models: claude)
             section("Recommended", models: recommended)
             section("All Models", models: other)
         }

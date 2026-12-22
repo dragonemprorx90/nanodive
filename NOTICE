@@ -1,3 +1,18 @@
+OmniDive
+Copyright 2026 dragonemprorx90
+
+OmniDive is a modified version of Stardive (https://github.com/DanielOu1208/stardive) and is
+licensed under the Apache License, Version 2.0 (see LICENSE). It is not made, checked or endorsed
+by Stardive's author. Each changed Swift and YAML file says so in its first line; App/Info.plist and
+Widgets/Info.plist are generated from project.yml, and README.md, .gitignore and this file are
+changed too.
+
+The eye designs were drawn for OmniDive after Naruto, which belongs to its owners. OmniDive is an
+unofficial fan project, not affiliated with or endorsed by them, and the Apache License of this
+repository gives no rights in their characters, names or designs.
+
+Stardive's own notice follows.
+
 Stardive
 Copyright 2026 Daniel Ou
 

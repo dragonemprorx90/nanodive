@@ -169,6 +169,13 @@ final class ChatCompletionsActionModelTests: XCTestCase {
         let text = ActionPrompt.userText(for: .init(instruction: "and tomorrow?", observation: screen, earlier: [.init(said: "weather", answered: "Sunny")]))
         XCTAssertTrue(text.hasPrefix("Earlier instructions"))
         XCTAssertTrue(text.contains("- \"weather\" -> \"Sunny\"\nInstruction: and tomorrow?\n"))
+
+        let chat = Exchange(said: "open my father's chat", answered: "Opened", steps: [
+            .init(action: .type(text: "\u{628}\u{627}\u{628}\u{627}")), .init(action: .tap(element: 4), target: "Dad"),
+        ])
+        let asked = ActionPrompt.userText(for: .init(instruction: "why Arabic?", observation: screen, earlier: [chat, chat, chat, chat]))
+        XCTAssertTrue(asked.contains("-> \"Opened\"\n    type \"\u{628}\u{627}\u{628}\u{627}\" -> ok\n    tap 4 (Dad) -> ok\nInstruction: why Arabic?"), asked)
+        XCTAssertEqual(asked.components(separatedBy: "tap 4").count - 1, 3, "only the latest three with their steps")
     }
 
     func testWithoutScreenshotTheUserContentIsText() throws {

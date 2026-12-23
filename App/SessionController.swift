@@ -443,9 +443,10 @@ final class SessionController: ObservableObject {
         case .apple:
             speechName = "apple"
         case .server:
-            guard let server = voiceServer else {
+            guard var server = voiceServer else {
                 throw Failure.missingKey("voice server")
             }
+            server.language = String(SpeechPipeline.Language.chosen.rawValue.prefix(2))
             recognizer = OpenRouterSpeechRecognizer(server: server)
             speechName = "server"
         case .openRouter(let model):

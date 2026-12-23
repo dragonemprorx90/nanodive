@@ -6,8 +6,7 @@ import SonioxSpeech
 enum SystemVoice {
     static func speech(_ sentence: String) async throws -> AVAudioPCMBuffer {
         let utterance = AVSpeechUtterance(string: sentence)
-        let isArabic = sentence.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
-        utterance.voice = AVSpeechSynthesisVoice(language: isArabic ? "ar-001" : "en-GB")
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-GB")
         utterance.pitchMultiplier = 0.8
         let synthesizer = AVSpeechSynthesizer()
         let (chunks, output) = AsyncStream.makeStream(of: (samples: [Float], rate: Double).self)

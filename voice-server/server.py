@@ -52,14 +52,15 @@ class Voice:
             self.last = self.encode(features[..., :self.window * 100])
         return self.last
 
-    def text(self, audio) -> str:
+    def text(self, audio, lang=None) -> str:
         with BUSY:
             self.window = window(len(audio) / 16_000)
             words = lambda lang, hints=None: self.model.transcribe(audio, beam_size=1, without_timestamps=True, vad_filter=True,
                                                                    language=lang, hotwords=hints)
             self.last = None
-            _, info = words(None)  # only guesses the language: words are written once segments are read
-            lang = pick(info.all_language_probs or [(l, 0) for l in LANGS])
+            if lang not in LANGS:
+                _, info = words(None)  # only guesses the language: words are written once segments are read
+                lang = pick(info.all_language_probs or [(l, 0) for l in LANGS])
             said = list(words(lang, HINTS[lang])[0])
             if any(unsure(s) for s in said):  # birdsong turns into one of the hints; without them it is mostly nothing
                 said = [s for s in words(lang)[0] if not unsure(s)]
@@ -150,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(400, {"error": "not a sound file"})
         start = time.time()
         try:
-            text = VOICE.text(audio)
+            text = VOICE.text(audio, self.headers.get("speech-language"))
         except Exception as e:  # noqa: BLE001
             print("failed:", repr(e)[:200], flush=True)
             return self.answer(500, {"error": type(e).__name__})

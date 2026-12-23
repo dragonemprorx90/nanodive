@@ -273,7 +273,7 @@ struct ModelPickers: View {
                     Label("Voice input", systemImage: "waveform")
                 }
                 .frame(minHeight: 48)
-                if usesAppleSpeech {
+                if usesAppleSpeech || session.voiceChoice == .server {
                     Divider()
                     LabeledContent {
                         Picker("Spoken language", selection: $language) {

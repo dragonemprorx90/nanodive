@@ -25,6 +25,7 @@ final class ReplySpeaker {
 
     /// A finished task repeats its answer, so the same text is spoken once per command.
     func say(_ text: String) {
+        let text = Self.inEnglishLetters(text)
         guard !text.isEmpty, text != current else { return }
         silence()
         current = text
@@ -49,10 +50,14 @@ final class ReplySpeaker {
         }
     }
 
+    /// The voices only speak English; an Arabic name the model left in is spelled out.
+    static func inEnglishLetters(_ text: String) -> String {
+        text.applyingTransform(.toLatin, reverse: false)?.applyingTransform(.stripDiacritics, reverse: false) ?? text
+    }
+
     private func speech(_ sentence: String) async throws -> AVAudioPCMBuffer {
-        // The server's voice only knows English, and refuses text without a letter, such as "42".
-        let isEnglish = sentence.contains { $0.isASCII && $0.isLetter } && !sentence.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
-        if let server, isEnglish, serverRests <= .now {
+        // The server refuses text without a letter, such as "42".
+        if let server, sentence.contains(where: { $0.isASCII && $0.isLetter }), serverRests <= .now {
             do { return try await server.speech(sentence) } catch {
                 try Task.checkCancellation()
                 report("voice server didn’t speak: \(error.localizedDescription)")

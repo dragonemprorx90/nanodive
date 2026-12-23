@@ -56,6 +56,28 @@ final class InterruptionTests: XCTestCase {
         ])
     }
 
+    func testTheNextTaskIsToldWhatTheLastOnesDid() async {
+        let h = Harness(screen: Screens.calculator)
+        h.model.reply(.tap(element: 2), .done(summary: "Pressed seven"))
+        h.model.reply(steps: [.emit(.home), .stayOpen])
+        h.model.reply(.done(summary: "Told"))
+        await h.say("press seven")
+        await h.backToListening()
+        h.clock.advance(by: 60)
+        await h.say("tidy up the screen")
+        await eventually("the second task to act") { h.phone.performed.count == 2 }
+        await h.say("stop")
+        await h.backToListening(2)
+        h.clock.advance(by: 60)
+        await h.say("what did you do")
+        await h.backToListening(3)
+
+        XCTAssertEqual(h.model.requests.values.last?.earlier, [
+            Exchange(said: "press seven", answered: "Pressed seven", steps: [CompletedStep(action: .tap(element: 2), target: "7")]),
+            Exchange(said: "tidy up the screen", answered: "Not finished: the user stopped it", steps: [CompletedStep(action: .home)]),
+        ])
+    }
+
     func testAnActionCutOffInFlightIsRecordedAsUncertain() async {
         let h = Harness(screen: Screens.calculator)
         let gate = Gate()

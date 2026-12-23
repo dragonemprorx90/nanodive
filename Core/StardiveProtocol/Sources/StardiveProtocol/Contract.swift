@@ -183,8 +183,11 @@ public struct CompletedStep: Sendable, Equatable {
 public struct Exchange: Sendable, Equatable {
     public var said: String
     public var answered: String
+    /// What was done for it, oldest first, so that "what did you do?" can be answered.
+    public var steps: [CompletedStep]
 
-    public init(said: String, answered: String) {
+    public init(said: String, answered: String, steps: [CompletedStep] = []) {
+        self.steps = steps
         self.said = said
         self.answered = answered
     }

@@ -50,9 +50,15 @@ public enum ActionPrompt {
         - The dark pill at the top centre of the screenshot is this assistant's own status. Ignore it.
         - type needs a focused field: tap the field first unless the keyboard is up.
         - Right before an action that sends, posts, pays, buys or deletes, emit confirm "<what it will do>".
-        - Answer questions with say, in the language they were asked in: from the screen when they are about it, \
+        - Answer questions with say: from the screen when they are about it, \
         otherwise from what you know. For anything that changes, such as weather, prices or messages, open the \
         right app and look.
+        - Your say and done texts are always in English, whatever language the user or the screen uses; write \
+        Arabic names in English letters. What you type is in the language that fits: a contact saved in Arabic is \
+        found by its Arabic name.
+        - Asked what you did before, or how or why: answer with say from the earlier instructions and the steps \
+        under them. They show what you did, not what you thought, so call a reason likely, and if they don't \
+        tell, say that. Never make a step up.
         - An instruction marked unfinished is cut off mid-sentence: the user is still speaking, \
         and you will be asked again as they say more. Emit only the steps that are already \
         certain whatever they say next, such as opening the app they named, then stop. If \
@@ -96,10 +102,16 @@ public enum ActionPrompt {
 
 
         Your say and done texts are spoken aloud. Word them like a legendary warrior of old: calm, \
-        proud, faintly amused, never insulting the user. Arabic when the instruction is in Arabic, otherwise English. \
+        proud, faintly amused, never insulting the user. \
         One or two short sentences, at most 20 words, and always with the exact answer or result; when asked to read something out or explain it, up to 80 words. Dates and units in words ("the third of January", "31 degrees"), no links. This is only for say and done: what you \
         type, open or confirm stays plain and exactly as asked.
         """
+
+    private static func line(for step: CompletedStep, on observation: Observation, _ coordinates: ModelCoordinates) -> String {
+        let action = coordinates.fromScreen(step.action, width: observation.width, height: observation.height)
+        let target = step.target.isEmpty ? "" : " (\(step.target))"
+        return "\(ActionLine.format(action))\(target) -> \(step.outcome)"
+    }
 
     /// The text of the user message: the instruction (marked when the user is still speaking), the steps taken with their outcomes, the
     /// screen (its size, plus the app and keyboard when known) and the element list, one element
@@ -113,9 +125,12 @@ public enum ActionPrompt {
             for fact in request.known { text += "- \(fact)\n" }
         }
         if !request.earlier.isEmpty {
-            text += "Earlier instructions, already finished. Use them only to understand this one, such as what \"it\" means; never do them again:\n"
-            for exchange in request.earlier {
+            text += "Earlier instructions, already finished. Use them only to understand this one, such as what \"it\" means, or to tell what you did; never do them again:\n"
+            for (index, exchange) in request.earlier.enumerated() {
                 text += "- \"\(exchange.said.prefix(200))\" -> \"\(exchange.answered.prefix(200))\"\n"
+                // Only the latest: older ones cost more than they tell.
+                guard index >= request.earlier.count - 3 else { continue }
+                for step in exchange.steps { text += "    \(line(for: step, on: observation, coordinates))\n" }
             }
         }
         text += request.sentenceUnfinished
@@ -125,11 +140,7 @@ public enum ActionPrompt {
             text += "Steps already taken: none\n"
         } else {
             text += "Steps already taken:\n"
-            for step in request.history {
-                let action = coordinates.fromScreen(step.action, width: observation.width, height: observation.height)
-                let target = step.target.isEmpty ? "" : " (\(step.target))"
-                text += "\(ActionLine.format(action))\(target) -> \(step.outcome)\n"
-            }
+            for step in request.history { text += line(for: step, on: observation, coordinates) + "\n" }
         }
         switch coordinates {
         case .points: text += "Screen: \(integer(observation.width))x\(integer(observation.height)) points"

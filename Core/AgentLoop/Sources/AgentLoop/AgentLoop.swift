@@ -268,6 +268,7 @@ public actor AgentLoop {
 
     /// Ends the task for good (it will not be corrected), shows `status`, then returns to listening.
     private func dismiss(showing status: AgentStatus) {
+        if let assignment, assignment.endedAt == nil, !assignment.history.isEmpty { remember("Not finished: the user stopped it", for: assignment.id) }
         assignment = nil
         emit(status)
         startWork { await self.returnToListening() }
@@ -532,7 +533,7 @@ public actor AgentLoop {
 
     private func remember(_ answer: String, for id: Int) {
         guard let assignment, assignment.id == id else { return }
-        config.memory.finished(Exchange(said: assignment.instruction, answered: answer), id: "\(session) \(id)", at: clock.now())
+        config.memory.finished(Exchange(said: assignment.instruction, answered: answer, steps: assignment.history.filter(\.action.touchesPhone).suffix(12)), id: "\(session) \(id)", at: clock.now())
     }
 
     private func earlierExchanges(before id: Int) -> [Exchange] {

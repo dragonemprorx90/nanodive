@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.2",
+          "buildVersion": "20",
+          "date": "2026-12-23T03:42:53Z",
+          "localizedDescription": "Speaks only English, and with your own voice server it listens for the language you pick under Voice input instead of guessing. Ask \"what did you do?\" or \"how did you find that?\": it now remembers the steps of the last tasks.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.2/OmniDive.ipa",
+          "size": 5808180,
+          "sha256": "525e7395d5b3407c8cafcfeaebcac34f3b525cb16d28be3ecba4b48ff80b9a21",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.1",
           "buildVersion": "19",
           "date": "2026-12-23T03:28:50Z",

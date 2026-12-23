@@ -41,15 +41,16 @@ final class SpeechPipeline {
     /// Seconds without a transcript change that end an utterance.
     var endpointSilence: TimeInterval = 0.7
 
-    /// Apple Speech listens for one language at a time.
+    /// Apple Speech and the user's own server listen for one language at a time.
     enum Language: String, CaseIterable {
         case english = "en-US", arabic = "ar-SA"
         static let setting = "appleSpeechLanguage"
+        static var chosen: Language { UserDefaults.standard.string(forKey: setting).flatMap(Language.init) ?? .english }
         var title: String { self == .english ? "English" : "العربية" }
     }
 
     private let recognizer = SFSpeechRecognizer(
-        locale: Locale(identifier: UserDefaults.standard.string(forKey: Language.setting) ?? Language.english.rawValue))
+        locale: Locale(identifier: Language.chosen.rawValue))
     private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
 

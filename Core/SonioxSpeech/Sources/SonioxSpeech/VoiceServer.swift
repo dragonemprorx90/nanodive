@@ -6,6 +6,8 @@ import Foundation
 public struct VoiceServer: Sendable, Equatable {
     let base: URL
     let key: String
+    /// The language to listen for, such as "en". Without it the server guesses, and may take accented English for Arabic.
+    public var language: String?
 
     public init?(link: String) {
         guard var parts = URLComponents(string: link), parts.scheme == "http" || parts.scheme == "https",
@@ -30,6 +32,7 @@ public struct VoiceServer: Sendable, Equatable {
         var request = request("hear")
         request.httpMethod = "POST"
         request.setValue("audio/wav", forHTTPHeaderField: "Content-Type")
+        request.setValue(language, forHTTPHeaderField: "Speech-Language")
         request.httpBody = wav
         return request
     }

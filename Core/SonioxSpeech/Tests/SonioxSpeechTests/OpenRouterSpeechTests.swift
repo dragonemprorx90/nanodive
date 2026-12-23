@@ -220,7 +220,8 @@ final class OpenRouterSpeechTests: XCTestCase {
     }
 
     func testOwnServerGetsTheClipAndTheKeyOnlyInTheHeader() async throws {
-        let server = try XCTUnwrap(VoiceServer(link: "http://secret@server.example:8772/"))
+        var server = try XCTUnwrap(VoiceServer(link: "http://secret@server.example:8772/"))
+        server.language = "en"
         let recognizer = OpenRouterSpeechRecognizer(server: server, session: TranscriptionStub.session())
         let recorder = EventRecorder(recognizer.events)
         try await recognizer.start(sampleRate: 16_000)
@@ -230,6 +231,7 @@ final class OpenRouterSpeechTests: XCTestCase {
         XCTAssertEqual(recorder.failures, ["Your voice server failed (HTTP 429)."])
         let request = try XCTUnwrap(TranscriptionStub.requests.first)
         XCTAssertEqual(request.url?.absoluteString, "http://server.example:8772/hear")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Speech-Language"), "en")
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
     }

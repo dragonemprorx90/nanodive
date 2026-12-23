@@ -14,6 +14,9 @@ public final class LongMemory: @unchecked Sendable {
         var at: Date
         var said: String
         var answered: String
+        /// Not saved: they hold what was typed.
+        var steps: [CompletedStep] = []
+        enum CodingKeys: CodingKey { case id, at, said, answered }
     }
     private struct Contents: Codable {
         var facts: [String] = []
@@ -86,7 +89,7 @@ public final class LongMemory: @unchecked Sendable {
     /// Keeps a finished instruction. The same `id` again, after a correction, replaces it.
     func finished(_ exchange: Exchange, id: String, at now: Date) {
         lock.withLock {
-            let entry = Entry(id: id, at: now, said: exchange.said, answered: exchange.answered)
+            let entry = Entry(id: id, at: now, said: exchange.said, answered: exchange.answered, steps: exchange.steps)
             contents.recent = (contents.recent.filter { $0.id != id } + [entry]).suffix(Self.recent.count)
             save()
         }
@@ -95,7 +98,7 @@ public final class LongMemory: @unchecked Sendable {
     func earlier(than id: String, at now: Date) -> [Exchange] {
         lock.withLock {
             contents.recent.filter { $0.id != id && now.timeIntervalSince($0.at) < Self.recent.lifetime }
-                .map { Exchange(said: $0.said, answered: $0.answered) }
+                .map { Exchange(said: $0.said, answered: $0.answered, steps: $0.steps) }
         }
     }
 

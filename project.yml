@@ -23,8 +23,8 @@ settings:
   base:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.4.0"
-    CURRENT_PROJECT_VERSION: "18"
+    MARKETING_VERSION: "1.4.1"
+    CURRENT_PROJECT_VERSION: "19"
 targets:
   Stardive:
     type: application
@@ -140,7 +140,7 @@ targets:
   StardiveWidgets:
     type: app-extension
     platform: iOS
-    sources: [Widgets, Shared, App/EyeStyle.swift, App/EyeDrawings.swift, App/FloatingArtwork.swift]
+    sources: [Widgets, Shared, App/EyeStyle.swift, App/EyeDrawings.swift, App/EyeArtwork.swift]
     info:
       path: Widgets/Info.plist
       properties:

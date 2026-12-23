@@ -45,13 +45,18 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     private var workers: [Task<Void, Never>] = []
     private var started = false
     private var stopped = false
+    /// The newest request for the words so far; see `listenAhead`.
+    private var draft: (text: Task<String?, Never>, voiced: Int, isWhole: Bool)?
+    private var draftsRunning = 0
+    private var sentence = 0
+    private var partial = (text: "", voiced: 0)
 
     public init(apiKey: String, model: Model) {
         self.init(apiKey: apiKey, model: model, session: URLSession(configuration: .ephemeral),
                   makeSocket: { URLSessionSonioxSocket(request: $0) })
     }
 
-    /// Sends each command to the user's own server after a pause.
+    /// Sends each command to the user's own server, also while it is still being spoken.
     public init(server: VoiceServer) {
         self.init(server: server, session: URLSession(configuration: .ephemeral))
     }
@@ -116,8 +121,9 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
                         try Task.checkCancellation()
                         let wasDiscarding = recording.discarding
                         for clip in recording.append(data) {
-                            try await self?.transcribe(clip)
+                            try await self?.finish(clip, voiced: recording.voicedEver)
                         }
+                        await self?.listenAhead(recording)
                         if recording.discarding, !wasDiscarding { await self?.reportTooLong() }
                     }
                 } catch { await self?.fail(error) }
@@ -145,6 +151,7 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     }
 
     private func reportTooLong() {
+        nextSentence()
         if !stopped { output.yield(.tooLong) }
     }
 
@@ -222,15 +229,77 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
         }
     }
 
+    /// The user's own server costs nothing, so it also gets the unfinished command: about once a second, for
+    /// `partial` events, and as soon as the user pauses. When nothing follows that pause, its text is the final one.
+    private func listenAhead(_ recording: CommandAudio) {
+        guard usesOwnServer, !stopped else { return }
+        guard recording.isOpen else {
+            // It turned out to be noise. Whoever acted on its words waits for the end of the sentence.
+            if recording.voicedFrames == 0, draft != nil { deliver(final: "") }
+            return
+        }
+        let voiced = recording.voicedEver, isWhole = recording.isPausing
+        if isWhole {
+            if let draft, draft.isWhole, draft.voiced == voiced { return }
+        } else {
+            guard draftsRunning == 0, min(recording.voicedFrames, voiced - (draft?.voiced ?? 0)) >= 40 else { return }
+        }
+        guard var request = try? transcription(recording.soFar) else { return }
+        request.timeoutInterval = 4
+        draftsRunning += 1
+        let sentence = sentence
+        draft = (Task { [request] in
+            let text = try? await self.words(request)
+            self.drafted(text, voiced: voiced, isWhole: isWhole, sentence: sentence)
+            return text
+        }, voiced, isWhole)
+    }
+
+    private func drafted(_ text: String?, voiced: Int, isWhole: Bool, sentence: Int) {
+        draftsRunning -= 1
+        guard !stopped, sentence == self.sentence, voiced > partial.voiced, var text else { return }
+        if !isWhole {
+            // The recording may have cut the last word in half.
+            text = text.split(separator: " ").dropLast().joined(separator: " ").trimmingCharacters(in: .punctuationCharacters)
+        }
+        guard !text.isEmpty else { return }
+        let isNew = text != partial.text
+        partial = (text, voiced)
+        if isNew { output.yield(.partial(text)) }
+    }
+
+    private func finish(_ clip: Data, voiced: Int) async throws {
+        if let draft, draft.isWhole, draft.voiced == voiced, let text = await draft.text.value {
+            deliver(final: text)
+        } else {
+            try await transcribe(clip)
+        }
+    }
+
+    private func deliver(final text: String) {
+        // Whoever got a partial waits for the end of its sentence, also when the whole of it was not understood.
+        let text = text.isEmpty ? partial.text : text
+        nextSentence()
+        if !stopped, !text.isEmpty { output.yield(.utterance(text)) }
+    }
+
+    private func nextSentence() {
+        sentence += 1
+        draft = nil
+        partial = ("", 0)
+    }
+
     private func transcribe(_ wav: Data) async throws {
         let request = try transcription(wav)
-        let data: Data
-        let response: URLResponse
         do {
-            (data, response) = try await send(request)
+            deliver(final: try await words(request, insists: true))
         } catch let error as URLError where usesOwnServer && error.code != .cancelled {
             throw Failure.serverUnreachable
         }
+    }
+
+    private func words(_ request: URLRequest, insists: Bool = false) async throws -> String {
+        let (data, response) = insists ? try await send(request) : try await session.data(for: request)
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw Failure.invalidReply }
         guard (200..<300).contains(http.statusCode) else {
@@ -238,7 +307,6 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
         }
         struct Transcript: Decodable { let text: String }
         guard let result = try? JSONDecoder().decode(Transcript.self, from: data) else { throw Failure.invalidReply }
-        let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !stopped, !text.isEmpty { output.yield(.utterance(text)) }
+        return result.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

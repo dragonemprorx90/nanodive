@@ -33,6 +33,39 @@ final class SonioxLiveTests: XCTestCase {
         #endif
     }
 
+    /// How soon the words arrive when they are spoken at normal speed.
+    func testOwnServerKeepsUpWithSpeech() async throws {
+        guard let server = ProcessInfo.processInfo.environment["STARDIVE_VOICE_LINK"].flatMap(VoiceServer.init(link:)) else {
+            throw XCTSkip("Set STARDIVE_VOICE_LINK to run the live test of your own server.")
+        }
+        #if os(macOS)
+        await server.wake()
+        for phrase in ["Open YouTube", "Open YouTube and find a video about chess openings", "Open the settings, then turn on dark mode, and after that go back to the home screen"] {
+            let recognizer = OpenRouterSpeechRecognizer(server: server)
+            try await recognizer.start(sampleRate: 16_000)
+            let speech = try synthesise(phrase), began = ContinuousClock.now
+            let ends = Double(speech.count) / 32_000
+            let feeding = Task {
+                var rest = speech + Data(count: 96_000), sent = 0.0
+                while !rest.isEmpty {
+                    recognizer.append(pcm16: rest.prefix(3_200))
+                    rest = Data(rest.dropFirst(3_200))
+                    sent += 0.1
+                    try await Task.sleep(until: began + .seconds(sent))
+                }
+            }
+            print("\"\(phrase)\" takes \(String(format: "%.1f", ends)) s to say")
+            for await event in recognizer.events {
+                let at = began.duration(to: .now) / .seconds(1) - ends
+                print("  \(String(format: "%+.1f", at)) s after the last word:", event)
+                if case .utterance = event { break }
+            }
+            feeding.cancel()
+            await recognizer.stop()
+        }
+        #endif
+    }
+
     func testLiveRecognitionOfASynthesisedCommand() async throws {
         guard let key = ProcessInfo.processInfo.environment["SONIOX_API_KEY"], !key.isEmpty else {
             throw XCTSkip("Set SONIOX_API_KEY to run the live Soniox test.")

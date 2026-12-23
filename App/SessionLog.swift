@@ -106,27 +106,23 @@ struct LoggedActionModel: ActionModel {
 struct LoggedPhone: PhoneControl {
     let phone: any PhoneControl
     let log: SessionLog
-    let floating: FloatingScreen
     let camera: Camera
 
     func observe(includeImage: Bool) async throws -> Observation {
         var look = try await timed({ "look\(includeImage ? "" : ", elements only") (\($0.elements.count) elements)" }) {
             try await phone.observe(includeImage: includeImage)
         }
-        await floating.show(look)
         if includeImage { look.camera = await camera.photo() }
         return look
     }
 
     func perform(_ action: Action, decidedFrom observation: Observation) async throws {
         log.recordTap(action, on: observation)
-        await floating.perform(action, on: observation)
         try await timed({ ActionLine.format(action) }) { try await phone.perform(action, decidedFrom: observation) }
     }
 
     func perform(taps: [Action], decidedFrom observation: Observation) async throws {
         for tap in taps { log.recordTap(tap, on: observation) }
-        if let last = taps.last { await floating.perform(last, on: observation) }
         try await timed({ "\(taps.count) taps together" }) { try await phone.perform(taps: taps, decidedFrom: observation) }
     }
 

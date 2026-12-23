@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.1",
+          "buildVersion": "19",
+          "date": "2026-12-23T03:28:50Z",
+          "localizedDescription": "Faster: with your own voice server, OmniDive now hears you while you are still talking and starts before you finish. The floating cursor window is gone.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.1/OmniDive.ipa",
+          "size": 5805107,
+          "sha256": "8edd0bdf0bccf203d7b8b478b89c103529521b45bb249fa3e1f2d024d59f01a2",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.0",
           "buildVersion": "18",
           "date": "2026-12-23T03:09:56Z",

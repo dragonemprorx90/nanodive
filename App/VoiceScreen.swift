@@ -12,7 +12,7 @@ struct VoiceScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            Orb(view: session.floating.view)
+            Orb(view: session.eyeScreen.view)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
             if camera.isOn {

@@ -15,7 +15,7 @@ struct LiveEye: View {
             Canvas(rendersAsynchronously: true) { context, size in
                 context.withCGContext { page in
                     UIGraphicsPushContext(page)
-                    var art = FloatingArtwork(size: size)
+                    var art = EyeArtwork(size: size)
                     art.eye = eye
                     art.tint = eye.tint
                     art.time = time

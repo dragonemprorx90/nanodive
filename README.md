@@ -7,7 +7,7 @@ iPhones without a Dynamic Island. It is experimental, and not made or endorsed b
 What it adds: a Claude API key, your own voice server, spoken replies, a voice screen with 63 animated
 eyes that also set the app's colours, a camera so it can see what you see, follow-up questions, a memory
 of what you tell it about yourself (kept on the iPhone, sent to your AI model with each request), quick
-commands, a floating cursor window, long tasks that keep going (such as a game against the computer), a mode that
+commands, long tasks that keep going (such as a game against the computer), a mode that
 listens only after "Omni", Arabic, and starting from Back Tap, Shortcuts or a widget.
 
 ## Install with SideStore

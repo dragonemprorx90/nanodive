@@ -7,7 +7,9 @@ struct CommandAudio {
     private static let frameSize = 640
     private var pending = Data()
     private var samples = Data()
-    private var voicedFrames = 0
+    private(set) var voicedFrames = 0
+    /// Never starts over, so it tells whether anything was said since an earlier moment.
+    private(set) var voicedEver = 0
     private var quietFrames = 0
     /// Loudness of the last two seconds. Their quiet moments are the room, also while someone talks.
     private var recent = Array(repeating: 40.0, count: 100)
@@ -34,6 +36,7 @@ struct CommandAudio {
             let room = recent.sorted()[10]
             if energy > max(90, room * 2.2) {
                 voicedFrames += 1
+                voicedEver += 1
                 loudest = max(loudest, energy)
                 quietFrames = 0
             } else if voicedFrames == 0 {
@@ -61,6 +64,13 @@ struct CommandAudio {
         }
         return clips
     }
+
+    /// Whether a command is being spoken.
+    var isOpen: Bool { voicedFrames >= 5 && !discarding }
+    /// Whether it may just have ended: 0.2 s of quiet.
+    var isPausing: Bool { isOpen && quietFrames >= 10 }
+    /// The command so far.
+    var soFar: Data { wav() }
 
     /// Half a second of nothing, as a recording.
     static func silence() -> Data {

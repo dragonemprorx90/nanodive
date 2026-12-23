@@ -81,7 +81,7 @@ struct EyePicture: View {
 
     var body: some View {
         Image(uiImage: UIGraphicsImageRenderer(size: CGSize(width: 170, height: 170)).image { page in
-            var art = FloatingArtwork(size: CGSize(width: 170, height: 170))
+            var art = EyeArtwork(size: CGSize(width: 170, height: 170))
             art.eye = eye
             art.tint = eye.tint
             art.drawEye(radius: 58, in: page.cgContext)

@@ -77,6 +77,61 @@ final class OpenRouterSpeechTests: XCTestCase {
         await recognizer.stop()
     }
 
+    /// A recognizer on the user's own server that answers with `replies` in turn; nil is a dropped connection.
+    private func ownServer(_ replies: [String?]) async throws -> (OpenRouterSpeechRecognizer, EventRecorder) {
+        let server = try XCTUnwrap(VoiceServer(link: "http://secret@server.example:8772"))
+        let recognizer = OpenRouterSpeechRecognizer(server: server, session: TranscriptionStub.session(replies: replies))
+        let recorder = EventRecorder(recognizer.events)
+        try await recognizer.start(sampleRate: 16_000)
+        return (recognizer, recorder)
+    }
+
+    func testOwnServerHearsWhileTheUserStillSpeaks() async throws {
+        let (recognizer, recorder) = try await ownServer(["Open YouTube an.", "Open YouTube and play chess.", "Go home."])
+        let second = speech + speech + speech + speech + speech
+        recognizer.append(pcm16: second)
+        try await eventually { recorder.partials == ["Open YouTube"] }
+        XCTAssertEqual(recorder.utterances, [], "the sentence is not over")
+        recognizer.append(pcm16: speech + Data(count: 8_000))
+        try await eventually { recorder.partials.last == "Open YouTube and play chess." }
+        XCTAssertEqual(recorder.utterances, [], "the user may only be pausing")
+        recognizer.append(pcm16: Data(count: 20_000))
+        try await eventually { recorder.utterances == ["Open YouTube and play chess."] }
+        XCTAssertEqual(TranscriptionStub.requests.count, 2, "the text from the start of the pause is the final one")
+        recognizer.append(pcm16: speech + silence + silence)
+        try await eventually { recorder.utterances.last == "Go home." }
+        await recognizer.stop()
+    }
+
+    func testWordsAfterAPauseReplaceWhatWasHeardBeforeIt() async throws {
+        let (recognizer, recorder) = try await ownServer(["Send it.", "Send it tomorrow."])
+        recognizer.append(pcm16: speech + speech + Data(count: 8_000))
+        try await eventually { recorder.partials == ["Send it."] }
+        recognizer.append(pcm16: speech + silence + silence)
+        try await eventually { !recorder.utterances.isEmpty }
+        XCTAssertEqual(recorder.utterances, ["Send it tomorrow."])
+        await recognizer.stop()
+    }
+
+    func testAFailedOrEmptyEarlyRequestNeverLosesASentence() async throws {
+        // The connection drops at the pause: the whole is sent once more.
+        var (recognizer, recorder) = try await ownServer([nil, "Go home."])
+        recognizer.append(pcm16: speech + Data(count: 8_000))
+        try await eventually { TranscriptionStub.requests.count == 1 }
+        recognizer.append(pcm16: silence + silence)
+        try await eventually { recorder.utterances == ["Go home."] }
+        XCTAssertEqual(recorder.partials, [])
+        await recognizer.stop()
+        // A task that started from the first words must learn that the sentence is over.
+        (recognizer, recorder) = try await ownServer(["Open Maps now.", ""])
+        recognizer.append(pcm16: speech + speech + speech + speech + speech)
+        try await eventually { recorder.partials == ["Open Maps"] }
+        recognizer.append(pcm16: speech + silence + silence)
+        try await eventually { recorder.utterances == ["Open Maps"] }
+        XCTAssertEqual(recorder.failures, [])
+        await recognizer.stop()
+    }
+
     func testScribeModelsSendPCMAndCommitOnlyOnce() async throws {
         for model in [OpenRouterSpeechRecognizer.Model.scribeRealtime, .scribeLive] {
             let service = FakeSoniox { socket, _ in socket.reply(#"{"message_type":"session_started"}"#) }
@@ -201,16 +256,18 @@ private final class TranscriptionStub: URLProtocol {
     private static var hang = false
     private static var drops = 0
     private static var stopped = false
+    private static var replies: [String?]?
 
     static var requests: [URLRequest] { lock.withLock { received } }
     static var cancelled: Bool { lock.withLock { stopped } }
 
-    static func session(hang: Bool = false, drops: Int = 0) -> URLSession {
+    static func session(hang: Bool = false, drops: Int = 0, replies: [String?]? = nil) -> URLSession {
         lock.withLock {
             received = []
             stopped = false
             self.hang = hang
             self.drops = drops
+            self.replies = replies
         }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [Self.self]
@@ -226,6 +283,16 @@ private final class TranscriptionStub: URLProtocol {
             return Self.hang ? 0 : Self.received.count
         }
         guard index != 0 else { return }
+        if let replies = Self.lock.withLock({ Self.replies }) {
+            guard index <= replies.count, let text = replies[index - 1] else {
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+                return
+            }
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(#"{"text":"\#(text)"}"#.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let drops = Self.lock.withLock { Self.drops }
         if index <= drops {
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))

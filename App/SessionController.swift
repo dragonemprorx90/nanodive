@@ -54,9 +54,6 @@ final class SessionController: ObservableObject {
     @Published var ongoingDollars = UserDefaults.standard.object(forKey: "ongoingDollars") as? Double ?? 1 {
         didSet { UserDefaults.standard.set(ongoingDollars, forKey: "ongoingDollars") }
     }
-    @Published var showsCursor = UserDefaults.standard.object(forKey: "showsCursor") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showsCursor, forKey: "showsCursor") }
-    }
     @Published var eye = EyeStyle.named(UserDefaults.standard.string(forKey: "eye")) {
         didSet {
             guard eye != oldValue else { return }
@@ -74,7 +71,7 @@ final class SessionController: ObservableObject {
             memory.isLearning = learnsAboutMe
         }
     }
-    let floating = FloatingScreen()
+    let eyeScreen = EyeScreen()
     let camera = Camera()
     @Published private(set) var isStarting = false
     @Published private(set) var isStopping = false
@@ -178,7 +175,7 @@ final class SessionController: ObservableObject {
         phase = .thinking
         label = "Starting"
         heard = ""
-        floating.start(floats: showsCursor, eye: eye)
+        eyeScreen.start(eye: eye)
         let startup = Task {
             if listening, speaksReplies {
                 speaker = ReplySpeaker(server: voiceServer, mic: mic) { [log] in log.add($0) }
@@ -198,7 +195,7 @@ final class SessionController: ObservableObject {
             config.ongoingTime = Double(ongoingMinutes) * 60
             config.ongoingBudget = ongoingDollars
             config.spent = { Spending().total(.month) }
-            let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log, floating: floating, camera: camera), model: model, config: config)
+            let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log, camera: camera), model: model, config: config)
             self.loop = loop
             modelName = model.name
             if listening {
@@ -233,7 +230,7 @@ final class SessionController: ObservableObject {
                 let stats = self.mic.stats
                 self.inputMonitor?.check(buffers: stats.buffers)
                 self.speaker?.check(level: stats.level)
-                self.floating.level = stats.level
+                self.eyeScreen.level = stats.level
                 if self.inputMonitor?.paused == false, self.level != stats.level {
                     self.level = stats.level
                 }
@@ -307,7 +304,7 @@ final class SessionController: ObservableObject {
 
     private func teardown() async {
         UIApplication.shared.isIdleTimerDisabled = false
-        floating.stop()
+        eyeScreen.stop()
         camera.stop()
         meter?.invalidate()
         meter = nil
@@ -380,7 +377,7 @@ final class SessionController: ObservableObject {
     /// Only Automatic may send a request to a different model after a failure.
     private func makeModel() throws -> any ActionModel {
         let log = log
-        let style = (speaker == nil ? "" : ActionPrompt.spokenStyle) + (showsCursor ? ActionPrompt.floatingWindow : "")
+        let style = (speaker == nil ? "" : ActionPrompt.spokenStyle)
             + (learnsAboutMe ? ActionPrompt.memory : "")
         func logged(_ model: ChatCompletionsActionModel) -> LoggedActionModel {
             var configuration = model.configuration
@@ -543,6 +540,11 @@ final class SessionController: ObservableObject {
             await take(text, on: loop)
         case .tooLong:
             log.add("dropped a recording longer than 30 s")
+            // A task may have started from its first words; the rest will never come.
+            if busyBeforePartial != nil {
+                busyBeforePartial = nil
+                await loop.stop()
+            }
             if phase == .listening { show(.listening, "Say it again", heard: "I heard 30 seconds without a pause. Try a shorter command, or a quieter place.") }
         case .failed(let reason):
             log.add("speech failed: \(reason)")
@@ -699,8 +701,7 @@ final class SessionController: ObservableObject {
 
     private func show(_ phase: Phase, _ label: String, heard: String, countdown: Int? = nil) {
         self.phase = phase
-        floating.phase = phase
-        floating.warning = countdown.map { .init(what: heard, secondsLeft: $0) }
+        eyeScreen.phase = phase
         self.countdown = countdown
         self.label = label
         self.heard = heard

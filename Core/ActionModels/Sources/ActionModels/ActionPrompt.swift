@@ -76,15 +76,6 @@ public enum ActionPrompt {
         """
     }
 
-    /// Added to the system prompt while the cursor window floats over other apps.
-    public static let floatingWindow = """
-
-
-        A small floating window in the screenshot, showing a large round eye, a countdown, or a magnified piece of this screen with an \
-        arrow, is this assistant's own. Ignore it and never tap inside it. If it covers the control you \
-        need, scroll the page so the control moves clear of it.
-        """
-
     /// Added to the system prompt while the user lets the assistant learn about them.
     public static let memory = """
 

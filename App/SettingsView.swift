@@ -112,13 +112,6 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Floating cursor", isOn: $session.showsCursor)
-                        .accessibilityIdentifier("floating-cursor")
-                } footer: {
-                    Text("Shows a small floating window with the screen OmniDive sees and its cursor. Swipe it to the side of the screen to tuck it away.")
-                }
-
-                Section {
                     Toggle("Skip action countdowns", isOn: Binding(
                         get: { session.skipActionCountdowns },
                         set: { skip in

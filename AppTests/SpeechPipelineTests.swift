@@ -1,3 +1,4 @@
+import ActionModels
 import XCTest
 @testable import Stardive
 
@@ -13,5 +14,18 @@ final class SpeechPipelineTests: XCTestCase {
         for _ in 0..<3 { XCTAssertFalse(streak.add(after: 0.1)) }
         streak.reset()
         XCTAssertFalse(streak.add(after: 0.1))
+    }
+
+    @MainActor func testTheUpdateMovesToFastChoicesOnce() {
+        let defaults = UserDefaults(suiteName: "prefer-fast")!
+        defaults.removePersistentDomain(forName: "prefer-fast")
+        defaults.set("server", forKey: "voiceModel")
+        defaults.set(ClaudeModel.opus.catalogID, forKey: "actionModel")
+        SessionController.preferFast(defaults)
+        XCTAssertEqual(defaults.string(forKey: "voiceModel"), "apple")
+        XCTAssertEqual(defaults.string(forKey: "actionModel"), "claude/claude-haiku-5-5")
+        defaults.set("server", forKey: "voiceModel")
+        SessionController.preferFast(defaults)
+        XCTAssertEqual(defaults.string(forKey: "voiceModel"), "server", "a later choice is the user's")
     }
 }

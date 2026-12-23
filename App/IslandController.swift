@@ -29,9 +29,8 @@ final class IslandController {
     func start(_ state: State) async {
         hasIsland = Self.phoneHasIsland
         // A crash or a force quit can leave an old activity behind.
-        for old in Activity<StardiveActivityAttributes>.activities {
-            await old.end(nil, dismissalPolicy: .immediate)
-        }
+        let old = Activity<StardiveActivityAttributes>.activities
+        Task { for activity in old { await activity.end(nil, dismissalPolicy: .immediate) } }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             lastError = "Live Activities are turned off for OmniDive."
             return

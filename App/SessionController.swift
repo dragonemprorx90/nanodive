@@ -28,7 +28,20 @@ final class SessionController: ObservableObject {
         }
     }
 
-    static let shared = SessionController()
+    static let shared: SessionController = {
+        preferFast()
+        return SessionController()
+    }()
+
+    /// Once, on the update that brings them: speech on the iPhone itself, and Haiku in place of a bigger Claude model.
+    static func preferFast(_ defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: "prefersFast") else { return }
+        defaults.set(true, forKey: "prefersFast")
+        if defaults.string(forKey: "voiceModel") == VoiceChoice.server.rawValue { defaults.set(VoiceChoice.apple.rawValue, forKey: "voiceModel") }
+        if ActionChoice(rawValue: defaults.string(forKey: "actionModel") ?? "")?.claude != nil {
+            defaults.set(ClaudeModel.haiku.catalogID, forKey: "actionModel")
+        }
+    }
 
     let actionCatalog = ActionCatalog()
     @Published var actionChoice = ActionChoice(rawValue: UserDefaults.standard.string(forKey: "actionModel") ?? "") ?? .automatic {
@@ -43,7 +56,11 @@ final class SessionController: ObservableObject {
     @Published var speaksReplies = UserDefaults.standard.bool(forKey: "readsRepliesAloud") {
         didSet { UserDefaults.standard.set(speaksReplies, forKey: "readsRepliesAloud") }
     }
-    /// Whether a session starts out ignoring everything said without "Omni" first.
+    /// The voice server's own voice instead of the iPhone's, which starts sooner.
+    @Published var speaksWithServer = UserDefaults.standard.bool(forKey: "speaksWithServer") {
+        didSet { UserDefaults.standard.set(speaksWithServer, forKey: "speaksWithServer") }
+    }
+    /// Whether a session starts out ignoring everything said without "Musa" first.
     @Published var onlyWhenCalled = UserDefaults.standard.bool(forKey: "onlyWhenCalled") {
         didSet { UserDefaults.standard.set(onlyWhenCalled, forKey: "onlyWhenCalled") }
     }
@@ -178,12 +195,15 @@ final class SessionController: ObservableObject {
         eyeScreen.start(eye: eye)
         let startup = Task {
             if listening, speaksReplies {
-                speaker = ReplySpeaker(server: voiceServer, mic: mic) { [log] in log.add($0) }
+                speaker = ReplySpeaker(server: speaksWithServer ? voiceServer : nil, mic: mic) { [log] in log.add($0) }
             }
             let model = try makeModel()
             if listening { try prepareSpeech() }
+            // Each step says what it waits for, so a start that hangs shows where.
+            show(.thinking, "Starting", heard: "Waiting for the microphone permission.")
             guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
             try Task.checkCancellation()
+            show(.thinking, "Starting", heard: "Connecting to the runner.")
             await island.start(.init(phase: .thinking, label: "Starting", heard: "", theme: eye.theme, eye: eye.id))
             try Task.checkCancellation()
             let phone = try await connectRunner()
@@ -199,6 +219,7 @@ final class SessionController: ObservableObject {
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log, camera: camera), model: model, config: config)
             self.loop = loop
             modelName = model.name
+            show(.thinking, "Starting", heard: "Turning on the microphone.")
             if listening {
                 try await startListening(loop: loop)
             } else {
@@ -413,7 +434,7 @@ final class SessionController: ObservableObject {
            let credentials = try? JSONDecoder().decode(RunnerCredentials.self, from: Data(stored.utf8)) {
             let client = RunnerClient(credentials: credentials)
             do {
-                _ = try await client.call("device_info")
+                try await client.ready()
                 return client
             } catch RunnerError.unauthorized {
                 // The runner no longer knows this key; pair again below.
@@ -481,6 +502,8 @@ final class SessionController: ObservableObject {
                     await self?.receive(.failed(reason), from: loop)
                 }
             }
+            // Just after a change of voice input it can say no for a moment.
+            for _ in 0..<20 where !appleSpeech.isAvailable { try await Task.sleep(for: .milliseconds(100)) }
             try mic.start(.native(appleSpeech.append), speaks: speaker != nil)
             try appleSpeech.start()
             return
@@ -497,7 +520,7 @@ final class SessionController: ObservableObject {
     }
 
     private func follow(_ loop: AgentLoop) {
-        if let voiceServer, voiceChoice == .server || speaker != nil {
+        if let voiceServer, voiceChoice == .server || (speaker != nil && speaksWithServer) {
             work.append(Task {
                 while !Task.isCancelled {
                     await voiceServer.wake()
@@ -570,7 +593,7 @@ final class SessionController: ObservableObject {
         let busyBefore = busyBeforePartial
         busyBeforePartial = nil
         let heard = ears.hear(spoken, at: .now, busy: busyBefore ?? (phase != .listening))
-        if heard == .ignored { return log.add("ignored: said without Omni") }
+        if heard == .ignored { return log.add("ignored: said without Musa") }
         speaker?.interrupt()
         // Speech that gives no words until the sentence is over.
         if busyBefore == nil { island.drop() }
@@ -583,7 +606,7 @@ final class SessionController: ObservableObject {
         case .called:
             if phase == .listening { show(.listening, "Yes?", heard: "I’m listening.") }
         case .nowIgnoring:
-            tell("I’ll ignore everything until you say Omni.", about: spoken)
+            tell("I’ll ignore everything until you say Musa.", about: spoken)
             // The loop is waiting for the end of this sentence; the task goes on after it.
             if busyBefore != nil { await loop.handle(utterance: spoken) }
         case .nowListening:
@@ -599,7 +622,7 @@ final class SessionController: ObservableObject {
         if phase == .listening { show(.listening, listeningLabel, heard: answer) }
     }
 
-    private var listeningLabel: String { ears.onlyWhenCalled ? "Say “Omni”" : "Listening" }
+    private var listeningLabel: String { ears.onlyWhenCalled ? "Say “Musa”" : "Listening" }
 
     private func carryOut(_ text: String, on loop: AgentLoop) async {
         camera.problem = ""
@@ -727,6 +750,7 @@ final class SessionController: ObservableObject {
 
     private func describe(_ error: Error) -> String {
         if case RunnerError.unreachable? = error as? RunnerError { return "The runner isn’t answering. Open the runner app, then try again." }
+        if case RunnerError.timeout? = error as? RunnerError { return "The runner is frozen. Close the runner app, open it again, then tap Talk." }
         return (error as? LocalizedError)?.errorDescription ?? "\(error)"
     }
 
@@ -760,7 +784,7 @@ final class SessionController: ObservableObject {
         guard let link = SecretStore.get(.voiceServer) else {
             return listens ? "Add your voice server’s link in Settings, or choose another voice input." : nil
         }
-        guard listens || speaksReplies else { return nil }
+        guard listens || (speaksReplies && speaksWithServer) else { return nil }
         switch await KeyProvider.voiceServer.check(key: link) {
         case .accepted, .limited: return nil
         case .rejected: return "Your voice server refused the key. Paste its link again in Settings."

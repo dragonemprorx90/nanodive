@@ -14,6 +14,26 @@ final class RunnerClientTests: XCTestCase {
         await assertThrows(RunnerError.notPaired) { _ = try await client.call("device_info") }
     }
 
+    func testAStuckRunnerIsResetOnceThenGivenUpOn() async throws {
+        let counter = Counter()
+        let runner = try await FakeRunner { call in
+            call.method == "device_info" && counter.next() == 1 ? .silence : .result([:])
+        }
+        try await runner.client().ready(timeout: 0.5)
+        XCTAssertEqual(runner.calls.map(\.method), ["device_info", "reset", "device_info"])
+        runner.stop()
+
+        let frozen = try await FakeRunner { _ in .silence }
+        await assertThrows(RunnerError.timeout(method: "reset", seconds: 0.5)) { try await frozen.client().ready(timeout: 0.5) }
+        frozen.stop()
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func next() -> Int { lock.withLock { count += 1; return count } }
+    }
+
     func testTappingAnUnlistedElementFailsWithoutCallingTheRunner() async {
         let client = RunnerClient(credentials: nil)
         await assertThrows(RunnerError.unknownElement(4, listed: 1)) {

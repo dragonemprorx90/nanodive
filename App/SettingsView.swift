@@ -67,20 +67,25 @@ struct SettingsView: View {
                     Toggle("Speak replies", isOn: $session.speaksReplies)
                         .disabled(!session.canConfigure)
                         .accessibilityIdentifier("speak-replies")
+                    if session.speaksReplies, SecretStore.get(.voiceServer) != nil {
+                        Toggle("Use my server’s voice", isOn: $session.speaksWithServer)
+                            .disabled(!session.canConfigure)
+                            .accessibilityIdentifier("server-voice")
+                    }
                 } header: {
                     Text("Voice Replies")
                 } footer: {
-                    Text("Answers always show as text at the top of the screen. Turn this on to hear them too, from your voice server or the iPhone’s own voice.")
+                    Text("Answers always show as text at the top of the screen. Turn this on to hear them too. The iPhone’s own voice starts sooner than your server’s.")
                 }
 
                 Section {
-                    Toggle("Only when I say “Omni”", isOn: $session.onlyWhenCalled)
+                    Toggle("Only when I say “Musa”", isOn: $session.onlyWhenCalled)
                         .disabled(!session.canConfigure)
                         .accessibilityIdentifier("only-when-called")
                 } header: {
                     Text("Listening")
                 } footer: {
-                    Text("Ignores everything that doesn’t start with its name, as in “Omni, open YouTube”. In a session you can also say “ignore my voice while you play” or “Omni, listen to me”. Stopping by voice then needs the name too: “Omni, stop”.")
+                    Text("Ignores everything that doesn’t start with its name, as in “Musa, open YouTube”. In a session you can also say “ignore my voice while you play” or “Musa, listen to me”. Stopping by voice then needs the name too: “Musa, stop”.")
                 }
 
                 Section {
@@ -393,7 +398,7 @@ private struct KeyEditor: View {
         testing = true  // Saving shows at once whether the saved key works.
         // Automatic only knows OpenRouter's models, so a Claude key on its own needs a Claude model chosen.
         if provider == .claude, session.actionChoice == .automatic, SecretStore.get(.openrouter) == nil {
-            session.actionChoice = .model(ClaudeModel.opus.catalogID)
+            session.actionChoice = .model(ClaudeModel.haiku.catalogID)
         }
         if provider == .voiceServer, session.voiceChoice == .automatic { session.voiceChoice = .server }
         session.settingsDidChange()

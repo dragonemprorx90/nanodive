@@ -62,13 +62,21 @@ final class SpeechPipeline {
     private var began = Date()
     private var streak = FailureStreak()
     private(set) var onDevice = false
+    /// The language on this iPhone doesn't work: Apple's servers get a try before giving up.
+    private var localFailed = false
     private(set) var restarts = 0
     private(set) var lastError = ""
 
+    var isAvailable: Bool { recognizer?.isAvailable == true }
+    static var worksOffline: Bool { SFSpeechRecognizer(locale: Locale(identifier: Language.chosen.rawValue))?.supportsOnDeviceRecognition == true }
+
     static func requestPermissions() async throws {
         guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
-        let status = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+        var status = SFSpeechRecognizer.authorizationStatus()
+        if status == .notDetermined {
+            status = await withCheckedContinuation { continuation in
+                SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+            }
         }
         guard status == .authorized else { throw Failure.speechDenied }
     }
@@ -102,8 +110,10 @@ final class SpeechPipeline {
         guard running, let recognizer else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        onDevice = recognizer.supportsOnDeviceRecognition
+        onDevice = recognizer.supportsOnDeviceRecognition && !localFailed
         request.requiresOnDeviceRecognition = onDevice
+        // Its name, which would otherwise be written as a commoner word.
+        request.contextualStrings = ["Musa", "Hey Musa", "موسى"]
 
         lock.lock()
         self.request = request
@@ -150,6 +160,11 @@ final class SpeechPipeline {
             // Long silences end a task with an error; start a fresh one.
             lastError = (error as NSError).localizedDescription
             if streak.add(after: Date().timeIntervalSince(began)) {
+                if onDevice {
+                    localFailed = true
+                    streak.reset()
+                    return finishUtterance(restartAfter: 0.3)
+                }
                 stop()
                 onFailure?("Apple Speech isn’t working. Check your connection and that Dictation is on in Settings › General › Keyboard, or choose another voice input. (\(lastError))")
                 return

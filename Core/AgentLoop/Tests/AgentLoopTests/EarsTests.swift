@@ -23,6 +23,21 @@ final class EarsTests: XCTestCase {
         }
     }
 
+    func testAnswersToMusa() {
+        var ears = Ears(onlyWhenCalled: true)
+        for (said, meant) in [("Musa, open YouTube.", "open YouTube."), ("Moosa open Maps", "open Maps"), ("Hey Mousa, stop", "stop"),
+                              ("Moussa, open Musa's chat", "open Musa's chat"), ("MusaOpen YouTube", "Open YouTube"),
+                              ("موسى، افتح يوتيوب", "افتح يوتيوب"), ("يا موسى توقف", "توقف")] {
+            XCTAssertEqual(ears.hear(said, at: now, busy: true), .act(meant), said)
+        }
+        for noise in ["Musa's car is here.", "The museum is open.", "Play some music."] {
+            XCTAssertEqual(ears.hear(noise, at: now, busy: true), .ignored, noise)
+        }
+        ears = Ears()
+        for fine in ["Open Musa's chat", "Call Musa"] { XCTAssertEqual(ears.hear(fine, at: now, busy: false), .act(fine)) }
+        XCTAssertEqual(ears.hear("Only listen when I say Musa", at: now, busy: false), .nowIgnoring)
+    }
+
     func testTheBareNameOpensTheNextSentence() {
         var ears = Ears(onlyWhenCalled: true)
         XCTAssertEqual(ears.hear("Omni.", at: now, busy: false), .called)

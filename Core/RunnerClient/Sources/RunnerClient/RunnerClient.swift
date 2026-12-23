@@ -80,6 +80,16 @@ public actor RunnerClient {
                                        baseURL: baseURL, address: address, timeout: timeout)
     }
 
+    /// Checks that the runner can use the screen. One stuck call blocks its later ones, but it still takes a reset.
+    public func ready(timeout: TimeInterval = 8) async throws {
+        do {
+            _ = try await call("device_info", timeout: timeout)
+        } catch RunnerError.timeout, RunnerError.rpc {
+            _ = try await call("reset", timeout: timeout)
+            _ = try await call("device_info", timeout: timeout)
+        }
+    }
+
     /// The application frame in points, falling back to the last size or device_info.
     func screen(root: PageNode?) async throws -> Frame {
         if let root, root.frame.width > 0, root.frame.height > 0 {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Decides which speech is meant for the assistant: everything, or, while it was told to ignore
-/// the user's voice, only what follows its name ("Omni, open YouTube").
+/// the user's voice, only what follows its name ("Musa, open YouTube").
 public struct Ears: Sendable {
     public enum Heard: Equatable, Sendable {
         /// An instruction, without the name.
@@ -72,9 +72,10 @@ public struct Ears: Sendable {
 
     // MARK: - Words
 
-    /// The name as speech recognition writes it, run together with the next word too ("OmniOpen YouTube").
+    /// The name as speech recognition writes it, run together with the next word too ("MusaOpen YouTube").
+    /// "Musa's" is about a person. Its first name, Omni, still works.
     private static let name = try! NSRegularExpression(
-        pattern: #"(?<![\p{L}\p{N}])(?i:omni ?dive|omn(?:i|y|ie|ey|ee)|ohmni|اومني|أومني|اومنى|أومنى)(?:(?![\p{L}\p{N}])|(?=\p{Lu}))"#)
+        pattern: #"(?<![\p{L}\p{N}])(?i:m(?:u|oo|ou|o)(?:ss?|z)ah?|omni ?dive|omn(?:i|y|ie|ey|ee)|ohmni|موس[ىي]|[اأ]ومن[ىي])(?:(?![\p{L}\p{N}]|['’]s)|(?=\p{Lu}))"#)
     private static let greetings: Set<String> = ["", "hey", "hi", "ok", "okay", "yo", "hello", "يا"]
 
     /// What follows the name, or nil without it. Unless `anywhere`, only a greeting may come before it.
@@ -89,8 +90,10 @@ public struct Ears: Sendable {
     private static let ignore: [String] = {
         let whose = ["my voice", "me", "what i say", "everything i say", "everyone", "everybody", "us", "the noise", "other voices"]
         return ["ignore", "dont listen to", "do not listen to", "stop listening to"].flatMap { verb in whose.map { "\(verb) \($0)" } }
-            + ["stop listening", "only listen when i say omni", "only listen when i call you", "only listen to me when i say omni",
-               "only listen to me when i call you", "only answer when i say omni", "only answer when i call you",
+            + ["only listen when", "only listen to me when", "only answer when"].flatMap { verb in
+                ["i say musa", "i say omni", "i call you"].map { "\(verb) \($0)" }
+            }
+            + ["stop listening",
                "تجاهل صوتي", "تجاهلني", "لا تسمعني", "لا تسمع صوتي", "لا تستمع لي", "طنشني"]
     }()
     private static let listen: Set<String> = [

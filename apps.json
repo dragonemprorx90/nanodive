@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.6",
+          "buildVersion": "24",
+          "date": "2026-12-23T08:20:14Z",
+          "localizedDescription": "Talk no longer hangs on Starting: each step is shown, and a stuck runner is reset. Call it Musa. Apple Speech on the iPhone listens, replies can use the iPhone's own voice, and Haiku does the work.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.6/OmniDive.ipa",
+          "size": 5826928,
+          "sha256": "d1b3b75d018c761e42ac1cc8b33c9380dd9933222a647576d10b0a97ee563b4e",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.5",
           "buildVersion": "23",
           "date": "2026-12-23T04:34:16Z",

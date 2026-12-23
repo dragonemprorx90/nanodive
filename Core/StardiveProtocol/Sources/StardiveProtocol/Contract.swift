@@ -98,6 +98,7 @@ public enum SwipeDirection: String, Sendable, Codable, CaseIterable {
 ///     say "<text>"              a short answer for the user
 ///     remember "<fact>"         keep a lasting fact about the user
 ///     forget "<fact>"           drop one
+///     learn "<task>: <steps>"   keep how something is done, as the user taught it
 ///     drag <x> <y> <x> <y>      press at the first point, move to the second, let go
 ///     watch "<what>"            an ongoing instruction: wait for the screen to change, then ask again
 ///     done "<few words>"        the instruction is complete
@@ -115,6 +116,7 @@ public enum Action: Sendable, Equatable {
     case say(text: String)
     case remember(fact: String)
     case forget(fact: String)
+    case learn(lesson: String)
     case drag(x: Double, y: Double, toX: Double, toY: Double)
     case watch(what: String)
     case done(summary: String)
@@ -122,7 +124,7 @@ public enum Action: Sendable, Equatable {
     /// Whether a `PhoneControl` performs this action. The loop handles the others.
     public var touchesPhone: Bool {
         switch self {
-        case .confirm, .say, .remember, .forget, .watch, .done: false
+        case .confirm, .say, .remember, .forget, .learn, .watch, .done: false
         default: true
         }
     }
@@ -222,14 +224,20 @@ public struct ModelRequest: Sendable {
     public var earlier: [Exchange]
     /// Lasting facts about the user, from earlier sessions too.
     public var known: [String]
+    /// How the user taught it to do things, each "task: steps".
+    public var taught: [String]
+    /// What the user just did on the phone for it to learn from.
+    public var shown: String?
 
-    public init(instruction: String, observation: Observation, history: [CompletedStep] = [], sentenceUnfinished: Bool = false, earlier: [Exchange] = [], known: [String] = []) {
+    public init(instruction: String, observation: Observation, history: [CompletedStep] = [], sentenceUnfinished: Bool = false, earlier: [Exchange] = [], known: [String] = [], taught: [String] = [], shown: String? = nil) {
         self.instruction = instruction
         self.observation = observation
         self.history = history
         self.sentenceUnfinished = sentenceUnfinished
         self.earlier = earlier
         self.known = known
+        self.taught = taught
+        self.shown = shown
     }
 }
 

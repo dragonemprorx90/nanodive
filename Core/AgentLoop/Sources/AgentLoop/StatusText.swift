@@ -48,6 +48,7 @@ extension Action {
         case .say: "Answering"
         case .remember: "Remembering"
         case .forget: "Forgetting"
+        case .learn: "Learning"
         case .drag: "Dragging"
         case .watch: "Watching"
         case .done: "Done"
@@ -65,6 +66,7 @@ extension AgentStatus {
     /// For the chat, when something about the user was just learned or dropped.
     public var memoryNote: String? {
         guard phase == .acting else { return nil }
+        if label == Action.learn(lesson: "").statusLabel { return "Learned: \(detail)" }
         if label == Action.remember(fact: "").statusLabel { return "Remembered: \(detail)" }
         return label == Action.forget(fact: "").statusLabel ? "Forgot: \(detail)" : nil
     }
@@ -83,6 +85,11 @@ extension AgentStatus {
     /// Between the steps of an ongoing task.
     static func watching(_ what: String) -> AgentStatus {
         AgentStatus(phase: .acting, label: Action.watch(what: "").statusLabel, detail: what)
+    }
+
+    /// While the user shows how something is done.
+    static func beingShown(_ detail: String) -> AgentStatus {
+        AgentStatus(phase: .acting, label: "Watching you", detail: detail)
     }
 
     static func confirming(_ what: String, secondsLeft: Int) -> AgentStatus {

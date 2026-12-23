@@ -66,6 +66,10 @@ import StardiveProtocol
 /// while without one. The step limits count anew each time; `ongoingTime` and `ongoingBudget` bound
 /// the whole. Speech meanwhile corrects the task as usual, and the task goes on.
 ///
+/// **Being shown.** "Let me show you how to…" starts a `Demonstration`: the loop only looks, every
+/// `AgentLoopConfig.showingInterval`, and takes what the user says as remarks. When they say they are
+/// done, the model writes down what it saw with `learn`; that turn can't touch the phone.
+///
 /// **Status.** `statuses` starts with "Listening" and never repeats a status twice in a row.
 /// While acting, `detail` is the utterance being worked on. A `say` shows its text, and if a
 /// task said something, "Done" keeps that answer as its detail in place of the model's summary,
@@ -94,6 +98,8 @@ public actor AgentLoop {
     /// Pieces of work started and not yet finished, the cancelled ones still unwinding included.
     private var unfinishedWork = 0
     private var isCountingDown = false
+    /// What the user is showing right now.
+    private var demonstration: Demonstration?
     /// The turn that has the phone, or is queued for it, and the assignment it works on.
     private var activeTurn: (serial: Int, assignmentID: Int)?
     private var turnCount = 0
@@ -143,6 +149,16 @@ public actor AgentLoop {
     public func handle(utterance: String) {
         let heard = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !heard.isEmpty else { return }
+        if demonstration != nil {
+            if Demonstration.isFinished(heard) { return learnFromDemonstration() }
+            if LocalCommand(utterance: heard) != .stop {
+                demonstration?.say(heard)
+                emit(.beingShown("Noted: \(heard)"))
+                return
+            }
+        } else if let name = Demonstration.announced(in: heard) {
+            return beShown(name)
+        }
         if let command = LocalCommand(utterance: heard) {
             run(command, heard: heard)
             return
@@ -165,7 +181,7 @@ public actor AgentLoop {
     /// Starts a turn on `heard`: a correction of the current task while it accepts one,
     /// otherwise a fresh task. `isSpoken` is false when `heard` is the transcript so far of a
     /// sentence the user is still speaking.
-    private func begin(_ heard: String, isSpoken: Bool, at now: Date) {
+    private func begin(_ heard: String, isSpoken: Bool, at now: Date, shown: String? = nil) {
         if var corrected = assignment, corrected.acceptsCorrection(at: now, window: config.correctionWindow) {
             // A sentence whose turn died before it ended is replaced, not kept as an instruction line.
             if corrected.isSpoken { corrected.earlier = corrected.instruction }
@@ -181,7 +197,7 @@ public actor AgentLoop {
             assignment = corrected
         } else {
             assignmentCount += 1
-            assignment = Assignment(id: assignmentCount, spoken: heard, isSpoken: isSpoken, spokenAt: isSpoken ? now : nil)
+            assignment = Assignment(id: assignmentCount, spoken: heard, isSpoken: isSpoken, spokenAt: isSpoken ? now : nil, shown: shown)
         }
         guard let assignment else { return }
 
@@ -210,7 +226,7 @@ public actor AgentLoop {
     /// stays open to correction by that utterance.
     public func handle(partial: String) {
         let heard = partial.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !heard.isEmpty else { return }
+        guard !heard.isEmpty, demonstration == nil else { return }
         if isCountingDown {
             isCountingDown = false
             work?.cancel()
@@ -228,7 +244,7 @@ public actor AgentLoop {
             return
         }
         guard LocalCommand(utterance: heard) == nil else { return }
-        if config.startsWhileSpeaking, Transcript.words(heard).count >= 2 {
+        if config.startsWhileSpeaking, Transcript.words(heard).count >= 2, !Demonstration.mayTeach(heard) {
             begin(heard, isSpoken: false, at: now)
             return
         }
@@ -270,6 +286,7 @@ public actor AgentLoop {
     private func dismiss(showing status: AgentStatus) {
         if let assignment, assignment.endedAt == nil, !assignment.history.isEmpty { remember("Not finished: the user stopped it", for: assignment.id) }
         assignment = nil
+        demonstration = nil
         emit(status)
         startWork { await self.returnToListening() }
     }
@@ -284,6 +301,56 @@ public actor AgentLoop {
         guard status != lastStatus else { return }
         lastStatus = status
         statusOutput.yield(status)
+    }
+
+    // MARK: - Being shown
+
+    /// Watches the user do something, touching nothing.
+    private func beShown(_ name: String) {
+        assignment = nil
+        guard config.memory.isLearning else {
+            emit(.failed(.limit("Turn on \u{201C}Learn about me\u{201D} in Settings first.")))
+            return startWork { await self.returnToListening() }
+        }
+        demonstration = Demonstration(name: name, startedAt: clock.now())
+        emit(.beingShown("Show me. Say \u{201C}done\u{201D} at the end."))
+        startWork { await self.watchDemonstration() }
+    }
+
+    private func watchDemonstration() async {
+        _ = await collectGlance()
+        var failures = 0
+        while !Task.isCancelled, let shown = demonstration {
+            guard shown.screens < Demonstration.maxScreens, clock.now().timeIntervalSince(shown.startedAt) < Demonstration.longest else {
+                return learnFromDemonstration()
+            }
+            do {
+                let look = try await onPhone { try await self.phone.observe(includeImage: false) }
+                demonstration?.see(look)
+                failures = 0
+            } catch {
+                guard !Task.isCancelled, let failure = error as? TaskFailure else { return }
+                failures += 1
+                if failures >= 5 {
+                    demonstration = nil
+                    emit(.failed(failure))
+                    return await returnToListening()
+                }
+            }
+            try? await clock.sleep(seconds: config.showingInterval)
+        }
+    }
+
+    /// Ends the showing and has the model write down what it saw.
+    private func learnFromDemonstration() {
+        guard let shown = demonstration else { return }
+        demonstration = nil
+        guard shown.showsSomething else {
+            emit(.failed(.limit("I saw nothing change on the screen. Say \u{201C}watch me\u{201D} and try again.")))
+            return startWork { await self.returnToListening() }
+        }
+        assignment = nil
+        begin(shown.name.isEmpty ? "Learn what I just showed you" : "Learn how to \(shown.name), as I just showed you", isSpoken: true, at: clock.now(), shown: shown.record)
     }
 
     // MARK: - Local commands
@@ -561,7 +628,8 @@ public actor AgentLoop {
             instruction: assignment.instruction, observation: observation,
             // The steps of a long game would cost more than they tell.
             history: assignment.ongoing == nil ? assignment.history : assignment.history.suffix(24),
-            sentenceUnfinished: early, earlier: earlierExchanges(before: assignment.id), known: config.memory.told
+            sentenceUnfinished: early, earlier: earlierExchanges(before: assignment.id), known: config.memory.told,
+            taught: config.memory.taught, shown: assignment.shown
         )
         turn.metrics.modelCalls += 1
         if early { turn.metrics.earlyModelCalls += 1 }
@@ -631,6 +699,9 @@ public actor AgentLoop {
                 }
 
                 switch action {
+                case .done where onlyLearning(turn) && !hasLearned(turn) && turn.answer == nil:
+                    record(CompletedStep(action: action, outcome: "not done: nothing was learned yet; use learn"), for: turn.assignmentID)
+                    return .lookAgain(afterTouching: false)
                 case .done(let summary):
                     if expectsEditor {
                         let checked = try await settledLook()
@@ -654,11 +725,21 @@ public actor AgentLoop {
                     let refusal = config.memory.forget(fact)
                     record(CompletedStep(action: action, outcome: refusal ?? "ok"), for: turn.assignmentID)
                     if refusal == nil { emit(.acting(action, detail: fact)) }
+                case .learn(let lesson):
+                    let refusal = config.memory.learn(lesson)
+                    record(CompletedStep(action: action, outcome: refusal.map { "failed: \($0)" } ?? "ok"), for: turn.assignmentID)
+                    // The rest of the reply takes for granted that it was learned.
+                    if refusal != nil { return .lookAgain(afterTouching: touchedPhone) }
+                    emit(.acting(action, detail: lesson))
                 case .confirm(let what):
                     announcedRisk = what
                 case .watch(let what):
                     return .watch(what, afterTouching: touchedPhone)
                 default:
+                    if onlyLearning(turn) {
+                        record(CompletedStep(action: action, outcome: "not done: only learn what was shown"), for: turn.assignmentID)
+                        return .lookAgain(afterTouching: false)
+                    }
                     guard trust.permits(action) else { return .lookAgain(afterTouching: touchedPhone) }
                     guard turn.metrics.actions - turn.actionsBefore < config.maxActions else {
                         throw TaskFailure.limit("Stopped after \(config.maxActions) actions without finishing")
@@ -847,7 +928,7 @@ public actor AgentLoop {
     /// at the name the transcript ends in, which the next word may change.
     private func needsRestOfSentence(_ action: Action, on observation: Observation, heard: String) -> Bool {
         switch action {
-        case .done, .say, .remember, .forget, .confirm, .watch, .type, .enter, .drag, .hold:
+        case .done, .say, .remember, .forget, .learn, .confirm, .watch, .type, .enter, .drag, .hold:
             return true
         case .wait, .swipe, .home:
             return false
@@ -862,6 +943,16 @@ public actor AgentLoop {
             guard let target = observation.target(of: action) else { return false }
             return Transcript.endsInside(heard, name: target.label)
         }
+    }
+
+    /// Whether the turn is there to write down what the user showed. Once they say more, it may act again.
+    private func onlyLearning(_ turn: Turn) -> Bool {
+        guard let assignment, assignment.id == turn.assignmentID else { return false }
+        return assignment.shown != nil && assignment.earlier.isEmpty
+    }
+
+    private func hasLearned(_ turn: Turn) -> Bool {
+        assignment?.history.contains { if case .learn = $0.action { $0.outcome == "ok" } else { false } } == true
     }
 
     /// Records when the sentence a turn started early on ended, once it has.
@@ -1028,6 +1119,8 @@ private struct Assignment {
     var endedAt: Date?
     /// Set once the task turned out to be one that goes on: when that was, and what the model had cost until then.
     var ongoing: (since: Date, spentBefore: Double)?
+    /// What the user showed for it to learn from.
+    var shown: String?
 
     /// What the user asked for, with corrections on new lines.
     var instruction: String { earlier.isEmpty ? spoken : earlier + "\n" + spoken }

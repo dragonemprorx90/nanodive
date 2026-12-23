@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.8",
+          "buildVersion": "26",
+          "date": "2026-12-23T10:00:28Z",
+          "localizedDescription": "Teach Musa. Tell it how something is done, or say “Let me show you how to…”, do it yourself, then say “done”. It writes down the steps and uses them next time. See and delete lessons in Settings, Memory.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.8/OmniDive.ipa",
+          "size": 5867313,
+          "sha256": "3ba7c140318da5dd185ce2d82f6aca43150a851fd589f81bade21813fbc1455f",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.7",
           "buildVersion": "25",
           "date": "2026-12-23T09:15:49Z",

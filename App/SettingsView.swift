@@ -118,7 +118,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Memory")
                 } footer: {
-                    Text("OmniDive keeps what you tell it about yourself, such as names and favourite apps. It stays on this iPhone and goes to your AI model with each request. Say “remember…”, “forget…” or “what do you know about me?”.")
+                    Text("OmniDive keeps what you tell it about yourself, such as names and favourite apps. It stays on this iPhone and goes to your AI model with each request. Say “remember…”, “forget…” or “what do you know about me?”. To teach it something, say how it’s done, or say “Let me show you how to…” and do it yourself.")
                 }
 
                 Section {

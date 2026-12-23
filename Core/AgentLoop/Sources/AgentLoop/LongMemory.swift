@@ -5,6 +5,8 @@ import StardiveProtocol
 /// finished instructions, so that a follow-up still makes sense after a restart. Without a file it forgets on exit.
 public final class LongMemory: @unchecked Sendable {
     public static let maxFacts = 60
+    public static let maxLessons = 30
+    static let maxLessonLength = 1000
     static let maxLength = 200
     /// How long, and for how many instructions, a follow-up can lean on earlier answers.
     static let recent: (lifetime: TimeInterval, count: Int) = (3600, 10)
@@ -21,6 +23,8 @@ public final class LongMemory: @unchecked Sendable {
     private struct Contents: Codable {
         var facts: [String] = []
         var recent: [Entry] = []
+        /// Optional, so that a file from before there were lessons still opens.
+        var lessons: [String]?
     }
 
     private let lock = NSLock()
@@ -62,19 +66,41 @@ public final class LongMemory: @unchecked Sendable {
         }
     }
 
-    /// Drops one fact, or all of them for "everything". Returns why not when nothing matched.
+    /// How the user taught it to do things, oldest first, each "task: steps".
+    public var lessons: [String] { lock.withLock { contents.lessons ?? [] } }
+
+    var taught: [String] { lock.withLock { learning ? contents.lessons ?? [] : [] } }
+
+    /// Keeps how a task is done, in place of an earlier lesson for the same task. Returns why not when it was refused.
+    @discardableResult
+    public func learn(_ lesson: String) -> String? {
+        let line = lesson.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let task = Self.task(line)
+        guard !task.isEmpty, task != Self.key(line) else { return "write it as \"task: steps\"" }
+        guard line.count <= Self.maxLessonLength else { return "too long; use at most 900 characters" }
+        guard !Self.holdsSecret(line) else { return "passwords, codes and card numbers are never kept; write \"the user enters it\"" }
+        return lock.withLock {
+            guard learning else { return "the user turned memory off" }
+            contents.lessons = ((contents.lessons ?? []).filter { Self.task($0) != task } + [line]).suffix(Self.maxLessons)
+            save()
+            return nil
+        }
+    }
+
+    /// Drops one fact or lesson, or all of them for "everything". Returns why not when nothing matched.
     @discardableResult
     public func forget(_ fact: String) -> String? {
         let key = Self.key(fact)
         return lock.withLock {
-            let before = contents.facts.count
+            let before = contents.facts.count + (contents.lessons?.count ?? 0)
             if key == "everything" {
                 contents = Contents()
             } else {
                 contents.facts.removeAll { Self.key($0) == key }
+                contents.lessons?.removeAll { Self.key($0) == key || Self.task($0) == key }
             }
             save()
-            return contents.facts.count < before || key == "everything" ? nil : "no such fact; copy its text exactly"
+            return contents.facts.count + (contents.lessons?.count ?? 0) < before || key == "everything" ? nil : "no such fact; copy its text exactly"
         }
     }
 
@@ -106,13 +132,27 @@ public final class LongMemory: @unchecked Sendable {
         fact.lowercased().withoutArabicMarks.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
     }
 
+    /// What a lesson is for: the words before its colon.
+    private static func task(_ lesson: String) -> String {
+        key(String(lesson.prefix { $0 != ":" }))
+    }
+
+    /// A step may name the passcode, not tell it.
+    private static func holdsSecret(_ lesson: String) -> Bool {
+        lesson.range(of: #"(?i)\b(password|passcode|pin|cvv|otp)\b( code)?\W*(is\W+)?["“']?\w*[0-9]{3}"#, options: .regularExpression) != nil || holdsCard(lesson)
+    }
+
     /// The prompt forbids these too; this holds when the model slips.
     private static func isSecret(_ fact: String) -> Bool {
         let words = " \(key(fact)) "
         let named = ["password", "passcode", "pin", "cvv", "otp", "كلمة السر", "كلمة المرور", "الرقم السري"]
         if named.contains(where: { words.contains(" \($0.withoutArabicMarks) ") }) { return true }
-        // A card number, however it is grouped. Phone numbers are shorter.
-        return fact.replacingOccurrences(of: "[ -]", with: "", options: .regularExpression)
+        return holdsCard(fact)
+    }
+
+    /// A card number, however it is grouped. Phone numbers are shorter.
+    private static func holdsCard(_ text: String) -> Bool {
+        text.replacingOccurrences(of: "[ -]", with: "", options: .regularExpression)
             .range(of: "[0-9]{13,19}", options: .regularExpression) != nil
     }
 

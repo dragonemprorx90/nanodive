@@ -101,7 +101,7 @@ extension RunnerClient: PhoneControl {
             throw RunnerError.notAPhoneAction("confirm")
         case .say:
             throw RunnerError.notAPhoneAction("say")
-        case .remember, .forget:
+        case .remember, .forget, .learn:
             throw RunnerError.notAPhoneAction("memory")
         case .watch:
             throw RunnerError.notAPhoneAction("watch")

@@ -51,6 +51,9 @@ public struct AgentLoopConfig: Sendable {
     /// How soon the model is asked again otherwise, though nothing changed.
     public var recheck: TimeInterval
 
+    /// Seconds between two looks while the user shows how something is done.
+    public var showingInterval: TimeInterval
+
     /// What is known about the user and was asked lately. Kept by the app between sessions.
     public var memory: LongMemory
 
@@ -73,6 +76,7 @@ public struct AgentLoopConfig: Sendable {
         watchInterval: TimeInterval = 1,
         firstRecheck: TimeInterval = 5,
         recheck: TimeInterval = 60,
+        showingInterval: TimeInterval = 0.5,
         memory: LongMemory = LongMemory()
     ) {
         self.maxActions = maxActions
@@ -93,6 +97,7 @@ public struct AgentLoopConfig: Sendable {
         self.watchInterval = watchInterval
         self.firstRecheck = firstRecheck
         self.recheck = recheck
+        self.showingInterval = showingInterval
         self.memory = memory
     }
 }

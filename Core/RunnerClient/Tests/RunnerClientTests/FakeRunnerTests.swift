@@ -486,3 +486,24 @@ final class FakeRunnerTests: XCTestCase {
         }
     }
 }
+
+final class LiveRunnerCallTests: XCTestCase {
+    func testPicturesAndFingerPaths() async throws {
+        let runner = try await FakeRunner { call in
+            call.method == "screenshot" ? .result(["data": .string(Data([1, 2]).base64EncodedString())])
+                : .result(["message": "ok", "point_width": 414, "point_height": 896])
+        }
+        defer { runner.stop() }
+        let client = runner.client()
+        let picture = try await client.picture()
+        XCTAssertEqual(picture, Data([1, 2]))
+        try await client.trace([(10, 300), (10, 300), (200, 500)], seconds: 0.1 * 200)
+        let path = JSONValue.array([.object(["x": 10, "y": 300]), .object(["x": 10, "y": 300]), .object(["x": 200, "y": 500])])
+        let expected: [FakeRunner.Call] = [
+            .init("screenshot", ["format": "jpeg", "scale": 2, "quality": 0.5]),
+            .init("device_info"),
+            .init("drag", ["points": path, "duration": 10, "settle": false]),
+        ]
+        XCTAssertEqual(runner.calls, expected)
+    }
+}

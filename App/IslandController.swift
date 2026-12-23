@@ -32,7 +32,7 @@ final class IslandController {
         let old = Activity<StardiveActivityAttributes>.activities
         Task { for activity in old { await activity.end(nil, dismissalPolicy: .immediate) } }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            lastError = "Live Activities are turned off for OmniDive."
+            lastError = "Live Activities are turned off for NanoDive."
             return
         }
         do {
@@ -103,7 +103,7 @@ final class IslandController {
             // Its answer came down a moment ago.
             && !(wanted.heard == shown?.heard && Date.now.timeIntervalSince(droppedAt) < 4)
         let alert = countdownBegan || finished || dropping ? AlertConfiguration(
-            title: "OmniDive", body: LocalizedStringResource(stringLiteral: wanted.heard),
+            title: "NanoDive", body: LocalizedStringResource(stringLiteral: wanted.heard),
             // A sound at every sentence and answer would be heard by the microphone too.
             sound: countdownBegan || wanted.phase == .error ? .default : .named("quiet.caf")) : nil
         if alert != nil, !hasIsland { onDrop() }

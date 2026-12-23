@@ -1,7 +1,7 @@
 import AgentLoop
 import SwiftUI
 
-/// Everything OmniDive learned about the user, to read and to delete.
+/// Everything NanoDive learned about the user, to read and to delete.
 struct MemoryView: View {
     let memory: LongMemory
     @State private var facts: [String] = []
@@ -51,17 +51,17 @@ struct MemoryView: View {
                 } header: {
                     Text("About you")
                 } footer: {
-                    Text("Swipe left to forget one. OmniDive keeps the newest \(LongMemory.maxFacts).")
+                    Text("Swipe left to forget one. NanoDive keeps the newest \(LongMemory.maxFacts).")
                 }
             }
             if !facts.isEmpty || !lessons.isEmpty {
                 Button("Forget Everything", role: .destructive) { confirming = true }
-                    .confirmationDialog("Forget everything you told and taught OmniDive?", isPresented: $confirming, titleVisibility: .visible) {
+                    .confirmationDialog("Forget everything you told and taught NanoDive?", isPresented: $confirming, titleVisibility: .visible) {
                         Button("Forget Everything", role: .destructive) { forget("everything") }
                     }
             }
         }
-        .navigationTitle("What OmniDive knows")
+        .navigationTitle("What NanoDive knows")
         .onAppear(perform: load)
     }
 

@@ -117,8 +117,20 @@ extension RunnerClient: PhoneControl {
         return UInt64(min(seconds, 86_400) * 1_000_000_000)
     }
 
-    private func screenshot() async throws -> (jpeg: Data, width: Double?, height: Double?) {
-        let shot = try await call("screenshot", ["format": "jpeg", "scale": 1, "quality": 0.5])
+    /// The screen at two pixels a point, sharp enough to read small text from.
+    public func picture() async throws -> Data { try await screenshot(scale: 2).jpeg }
+
+    /// Moves one finger along 2 to 64 points, the same time for each stretch. A repeated point is a rest.
+    public func trace(_ points: [(x: Double, y: Double)], seconds: Double) async throws {
+        guard let first = points.first, points.count >= 2 else { return }
+        let width = try await screen(root: nil).width
+        try await uncover(first.y, width: width)
+        _ = try await call("drag", ["points": .array(points.map { .object(["x": .number($0.x), "y": .number($0.y)]) }),
+                                    "duration": .number(min(10, max(0.1, seconds))), "settle": false])
+    }
+
+    private func screenshot(scale: Double = 1) async throws -> (jpeg: Data, width: Double?, height: Double?) {
+        let shot = try await call("screenshot", ["format": "jpeg", "scale": .number(scale), "quality": 0.5])
         guard let encoded = shot["data"]?.stringValue, let jpeg = Data(base64Encoded: encoded) else {
             throw RunnerError.invalidResponse("screenshot returned no base64 image data")
         }
@@ -168,7 +180,7 @@ extension RunnerClient: PhoneControl {
         }
     }
 
-    /// Flicks the assistant's own card away when a touch at `y` would land on it and open OmniDive instead.
+    /// Flicks the assistant's own card away when a touch at `y` would land on it and open NanoDive instead.
     private func uncover(_ y: Double, width: Double) async throws {
         guard y < 200, Date() < coveredUntil else { return }
         coveredUntil = .distantPast

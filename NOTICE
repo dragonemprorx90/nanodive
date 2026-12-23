@@ -1,3 +1,19 @@
+NanoDive
+Copyright 2026 dragonemprorx90
+
+NanoDive is a modified version of OmniDive and of Stardive, with parts of Skydive for iOS. It is
+licensed under the Apache License, Version 2.0 (see LICENSE), and is not made, checked or endorsed
+by the authors of any of them.
+
+Skydive for iOS (https://github.com/JuanQuenga/skydive-ios, at commit 1045601), from cell-use:
+Copyright 2026 Raynan Wuyep and cell-use contributors. Licensed under the Apache License, Version 2.0.
+The files that hold or follow its code say so in their first lines: Core/LiveCall and App/Live.
+None of its artwork, and nothing of Device Hub, is used.
+
+WebRTC, as packaged by https://github.com/stasel/WebRTC: see docs/WebRTC-LICENSE.txt.
+
+OmniDive's own notice follows.
+
 OmniDive
 Copyright 2026 dragonemprorx90
 

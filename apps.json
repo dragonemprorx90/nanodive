@@ -1,178 +1,38 @@
 {
-  "name": "OmniDive",
-  "identifier": "io.github.dragonemprorx90.omnidive.source",
-  "sourceURL": "https://raw.githubusercontent.com/dragonemprorx90/omnidive/main/apps.json",
-  "website": "https://github.com/dragonemprorx90/omnidive",
-  "iconURL": "https://raw.githubusercontent.com/dragonemprorx90/omnidive/main/docs/images/omnidive.png",
-  "tintColor": "FF2945",
+  "name": "NanoDive",
+  "identifier": "io.github.dragonemprorx90.nanodive.source",
+  "sourceURL": "https://raw.githubusercontent.com/dragonemprorx90/nanodive/main/apps.json",
+  "website": "https://github.com/dragonemprorx90/nanodive",
+  "iconURL": "https://raw.githubusercontent.com/dragonemprorx90/nanodive/main/docs/images/nanodive.png",
+  "tintColor": "73CCFF",
   "apps": [
     {
-      "name": "OmniDive",
-      "bundleIdentifier": "io.github.dragonemprorx90.omnidive",
+      "name": "NanoDive",
+      "bundleIdentifier": "io.github.dragonemprorx90.nanodive",
       "developerName": "dragonemprorx90",
       "subtitle": "Control your iPhone by voice",
-      "localizedDescription": "Tell your iPhone what to do, and watch it happen. A modified version of Stardive by Daniel Ou.\n\nIt also needs the iCTRL runner app, which does the tapping: see the website for how to set it up.",
-      "iconURL": "https://raw.githubusercontent.com/dragonemprorx90/omnidive/main/docs/images/omnidive.png",
-      "tintColor": "FF2945",
+      "localizedDescription": "Tell your iPhone what to do, and watch it happen. OmniDive's Claude engine and the live call of Skydive for iOS in one app, for iOS 18.\n\nIt also needs the iCTRL runner app, which does the tapping: see the website for how to set it up.",
+      "iconURL": "https://raw.githubusercontent.com/dragonemprorx90/nanodive/main/docs/images/nanodive.png",
+      "tintColor": "73CCFF",
       "category": "utilities",
       "versions": [
         {
-          "version": "1.4.9",
-          "buildVersion": "27",
-          "date": "2026-12-23T10:56:03Z",
-          "localizedDescription": "Long sentences: Musa waits for you to stop talking, keeps every word when speech recognition restarts halfway, and always shows your newest words.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.9/OmniDive.ipa",
-          "size": 5876320,
-          "sha256": "5366868859facce721cf323a7d88a3878f800f2ace55139b0083b7fe1e820bbd",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.4.8",
-          "buildVersion": "26",
-          "date": "2026-12-23T10:00:28Z",
-          "localizedDescription": "Teach Musa. Tell it how something is done, or say “Let me show you how to…”, do it yourself, then say “done”. It writes down the steps and uses them next time. See and delete lessons in Settings, Memory.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.8/OmniDive.ipa",
-          "size": 5867313,
-          "sha256": "3ba7c140318da5dd185ce2d82f6aca43150a851fd589f81bade21813fbc1455f",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.4.7",
-          "buildVersion": "25",
-          "date": "2026-12-23T09:15:49Z",
-          "localizedDescription": "Musa now knows its way around the iPhone: Google and other links open directly, long press works, and it knows Shortcuts, Settings, Control Center, ChatGPT and Claude. A missing app no longer stops the task. Choose the voice for spoken replies.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.7/OmniDive.ipa",
-          "size": 5846259,
-          "sha256": "859e41e78d1adb7f8ee2c37bc7f133d67a334db66d73fdf1ec421f1d82a16f8e",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.4.6",
-          "buildVersion": "24",
-          "date": "2026-12-23T08:20:14Z",
-          "localizedDescription": "Talk no longer hangs on Starting: each step is shown, and a stuck runner is reset. Call it Musa. Apple Speech on the iPhone listens, replies can use the iPhone's own voice, and Haiku does the work.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.6/OmniDive.ipa",
-          "size": 5826928,
-          "sha256": "d1b3b75d018c761e42ac1cc8b33c9380dd9933222a647576d10b0a97ee563b4e",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.4.5",
-          "buildVersion": "23",
-          "date": "2026-12-23T04:34:16Z",
-          "localizedDescription": "Answers are now short, plain text on the card at the top of the screen. Speaking them aloud is off; turn on Speak replies in Settings to hear them.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.5/OmniDive.ipa",
-          "size": 5820904,
-          "sha256": "78646835523992554f0b6432d40480f14ffb4d94b3aced146c24f90c3f540e96",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.4.4",
-          "buildVersion": "22",
-          "date": "2026-12-23T04:31:15Z",
-          "localizedDescription": "One sentence the voice server misses no longer ends the session: OmniDive says so and keeps listening. Requests it no longer needs are cancelled, so waits don't pile up.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.4/OmniDive.ipa",
-          "size": 5820156,
-          "sha256": "795f3ce8b5adbb3d3cb5adc93120e545d9cb804b4c486134ab998493d2a86138",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.4.3",
-          "buildVersion": "21",
-          "date": "2026-12-23T03:53:14Z",
-          "localizedDescription": "A small version of the voice screen, with the eye you chose, replaces the old Listening card. It drops down when you talk and stays on the Lock Screen while a session runs.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.3/OmniDive.ipa",
-          "size": 5819007,
-          "sha256": "ba35313e6bc9b4e60e3459042f02ca8f0a8bf47ec3ee1fd537a7f260bd7b050f",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.4.2",
-          "buildVersion": "20",
-          "date": "2026-12-23T03:42:53Z",
-          "localizedDescription": "Speaks only English, and with your own voice server it listens for the language you pick under Voice input instead of guessing. Ask \"what did you do?\" or \"how did you find that?\": it now remembers the steps of the last tasks.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.2/OmniDive.ipa",
-          "size": 5808180,
-          "sha256": "525e7395d5b3407c8cafcfeaebcac34f3b525cb16d28be3ecba4b48ff80b9a21",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.4.1",
-          "buildVersion": "19",
-          "date": "2026-12-23T03:28:50Z",
-          "localizedDescription": "Faster: with your own voice server, OmniDive now hears you while you are still talking and starts before you finish. The floating cursor window is gone.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.1/OmniDive.ipa",
-          "size": 5805107,
-          "sha256": "8edd0bdf0bccf203d7b8b478b89c103529521b45bb249fa3e1f2d024d59f01a2",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.4.0",
-          "buildVersion": "18",
-          "date": "2026-12-23T03:09:56Z",
-          "localizedDescription": "Long tasks that keep going: say \"play this game\" and OmniDive makes a move, waits for the other side and carries on until the game ends or you stop it, with time and cost limits in Settings. Say \"ignore my voice while you play\" and it only listens after its name: \"Omni, open YouTube\". It can now drag, for board games and sliders.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.0/OmniDive.ipa",
-          "size": 5814397,
-          "sha256": "acc85773bac0642c87867a00e98312808a65c0c6a092fc11a9189626233d96ba",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.3.2",
-          "buildVersion": "17",
-          "date": "2026-12-23T02:49:40Z",
-          "localizedDescription": "Louder spoken replies. A pause inside a sentence no longer cuts it in two, and quiet speech is heard better. Saving a key now tests it at once and shows which address was tested. Works with a voice server on the web, without Tailscale.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.3.2/OmniDive.ipa",
-          "size": 5775470,
-          "sha256": "f71bf0ef3d36da13247a467e96f4beea5049147920f911d60e9c27c2525d70b7",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.3.1",
-          "buildVersion": "16",
-          "date": "2026-12-23T02:23:03Z",
-          "localizedDescription": "Answers questions even when the phone can’t read the screen for a moment, instead of stopping with a runner error.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.3.1/OmniDive.ipa",
-          "size": 5771998,
-          "sha256": "1ac53205acfa0f4f92b1ab623fddcb928f3a3ee4767e2fa1312ad7d81ef80380",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.3.0",
-          "buildVersion": "15",
-          "date": "2026-12-23T02:07:00Z",
-          "localizedDescription": "OmniDive now learns about you and keeps your chat: tell it what to remember, and see or delete it in Settings. Birds and background noise are no longer taken for commands on the voice server. The floating window is a small square. Each eye colours the whole app. A camera so OmniDive sees what you see. Quick commands, Arabic, a Talk widget, Ask OmniDive in Shortcuts, Claude cost, recent problems and a backup voice.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.3.0/OmniDive.ipa",
-          "size": 5767942,
-          "sha256": "72d546942b2df632d5f4c09499b2a510861b3246cc8d188cfa8ce99f395e70a3",
-          "minOSVersion": "18.0"
-        },
-        {
-          "version": "1.0.1",
-          "buildVersion": "10",
-          "date": "2026-12-22T21:11:48Z",
-          "localizedDescription": "Fixes the microphone getting stuck on Mic paused, most of all with Bluetooth headphones.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.0.1/OmniDive.ipa",
-          "size": 5560964,
-          "sha256": "5ab9713aa2e301e3ecfb361cead4858464a48ef467bbddafd962d2716f8bccfa",
-          "minOSVersion": "18.0"
-        },
-        {
           "version": "1.0.0",
-          "buildVersion": "9",
-          "date": "2026-12-22T19:18:44Z",
-          "localizedDescription": "First release: iOS 18, Claude key, own voice server, spoken replies, 63 animated eyes, floating cursor and Back Tap.",
-          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.0.0/OmniDive.ipa",
-          "size": 5554200,
-          "sha256": "be3ec9f084fcc04f8733d0f53f473a43b279bd0967b11ceb9dd1d5aa050182b7",
+          "buildVersion": "1",
+          "date": "2026-12-23T18:08:47Z",
+          "localizedDescription": "First NanoDive: OmniDive and the live call of Skydive for iOS in one app, for iOS 18. ChatGPT Live is optional and needs a ChatGPT plan with Skydive; Claude works as before, takes over when Live can't, and loses less time between steps. New: a Speed page that shows where the seconds go.",
+          "downloadURL": "https://github.com/dragonemprorx90/nanodive/releases/download/v1.0.0/NanoDive.ipa",
+          "size": 11884034,
+          "sha256": "80afa6b8f5532469ffffe2365fc2cab69ea8eb7eebeb51a00bad72793fad91fc",
           "minOSVersion": "18.0"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {
-          "NSCameraUsageDescription": "OmniDive looks through the camera only while you turn it on, to answer questions about what it sees.",
-          "NSMicrophoneUsageDescription": "OmniDive listens for your spoken instructions while a session is running.",
-          "NSSpeechRecognitionUsageDescription": "OmniDive turns your speech into instructions on this iPhone."
+          "NSCameraUsageDescription": "NanoDive looks through the camera only while you turn it on, to answer questions about what it sees.",
+          "NSMicrophoneUsageDescription": "NanoDive listens for your spoken instructions while a session is running. Only if you choose ChatGPT Live does the sound go to OpenAI.",
+          "NSSpeechRecognitionUsageDescription": "NanoDive turns your speech into instructions on this iPhone."
         }
       }
     }

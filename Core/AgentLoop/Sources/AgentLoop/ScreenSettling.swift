@@ -30,8 +30,12 @@ extension ScreenSettling {
 public struct ElementListSettling: ScreenSettling {
     public var timeout: TimeInterval
     public var pollInterval: TimeInterval
+    /// The wait before the first look of `settledLook`. It can be short: the read that has to match that
+    /// look comes a whole picture later, so a change that starts late is still seen.
+    public var firstWait: TimeInterval
 
-    public init(timeout: TimeInterval = 1.5, pollInterval: TimeInterval = 0.15) {
+    public init(timeout: TimeInterval = 1.5, pollInterval: TimeInterval = 0.15, firstWait: TimeInterval = 0.05) {
+        self.firstWait = firstWait
         self.timeout = timeout
         self.pollInterval = pollInterval
     }
@@ -47,7 +51,7 @@ public struct ElementListSettling: ScreenSettling {
         }
     }
 
-    /// Looks after one `pollInterval` and keeps that look if the element list read straight
+    /// Looks after `firstWait` and keeps that look if the element list read straight
     /// after it is the same: most taps change the screen within that time or not at all, and
     /// then the look that confirms the screen is still is the look the model gets. Otherwise
     /// the screen was moving: it keeps looking, with the image, every `pollInterval` until a
@@ -56,7 +60,7 @@ public struct ElementListSettling: ScreenSettling {
     /// one returned, and no further look follows it.
     public func settledLook(phone: any PhoneControl, clock: any AgentClock) async throws -> Observation {
         let deadline = clock.now().addingTimeInterval(timeout)
-        try await clock.sleep(seconds: pollInterval)
+        try await clock.sleep(seconds: firstWait)
         var look = try await phone.observe(includeImage: true)
         var latest = try await phone.observe(includeImage: false).elements
         if latest == look.elements { return look }

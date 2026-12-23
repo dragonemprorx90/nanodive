@@ -13,7 +13,7 @@ func icon(_ eye: EyeStyle, _ side: CGFloat) -> Data {
         let colors = [UIColor(red: 0.2, green: 0.03, blue: 0.3, alpha: 1).cgColor, UIColor(red: 0.02, green: 0, blue: 0.03, alpha: 1).cgColor]
         let center = CGPoint(x: 512, y: 512)
         context.drawRadialGradient(CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: nil)!, startCenter: center, startRadius: 200, endCenter: center, endRadius: 700, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-        var art = FloatingArtwork(size: CGSize(width: 1024, height: 1024))
+        var art = EyeArtwork(size: CGSize(width: 1024, height: 1024))
         art.eye = eye
         art.tint = eye.tint
         art.drawEye(radius: 350, in: context)

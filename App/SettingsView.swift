@@ -41,8 +41,18 @@ struct SettingsView: View {
                     ForEach(KeyProvider.allCases, id: \.self) { provider in
                         ProviderRow(provider: provider)
                     }
+                    NavigationLink {
+                        LiveAccountView()
+                    } label: {
+                        LabeledContent {
+                            Text(session.liveAccount.signedIn ? "Signed in" : "Sign in").foregroundStyle(.tint)
+                        } label: {
+                            Label("ChatGPT Live", systemImage: "phone.and.waveform")
+                        }
+                    }
+                    .accessibilityIdentifier("settings-live")
                 } header: {
-                    Text("API Keys")
+                    Text("Keys and Accounts")
                 } footer: {
                     Label("Keys are stored in this iPhone’s Keychain.", systemImage: "lock.fill")
                 }
@@ -54,7 +64,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Claude Cost")
                     } footer: {
-                        Text("Counted by OmniDive at list prices. Requests you interrupt aren’t included; the Claude Console has the exact bill.")
+                        Text("Counted by NanoDive at list prices. Requests you interrupt aren’t included; the Claude Console has the exact bill.")
                     }
                 }
 
@@ -113,12 +123,12 @@ struct SettingsView: View {
                     Toggle("Learn about me", isOn: $session.learnsAboutMe)
                         .disabled(!session.canConfigure)
                         .accessibilityIdentifier("learn-about-me")
-                    NavigationLink("What OmniDive knows") { MemoryView(memory: session.memory) }
+                    NavigationLink("What NanoDive knows") { MemoryView(memory: session.memory) }
                         .accessibilityIdentifier("memory")
                 } header: {
                     Text("Memory")
                 } footer: {
-                    Text("OmniDive keeps what you tell it about yourself, such as names and favourite apps. It stays on this iPhone and goes to your AI model with each request. Say “remember…”, “forget…” or “what do you know about me?”. To teach it something, say how it’s done, or say “Let me show you how to…” and do it yourself.")
+                    Text("NanoDive keeps what you tell it about yourself, such as names and favourite apps. It stays on this iPhone and goes to your AI model with each request. Say “remember…”, “forget…” or “what do you know about me?”. To teach it something, say how it’s done, or say “Let me show you how to…” and do it yourself.")
                 }
 
                 Section {
@@ -136,17 +146,19 @@ struct SettingsView: View {
                             session.skipActionCountdowns = true
                         }
                     } message: {
-                        Text("OmniDive can send messages, post, make payments, or delete items immediately, even if it misunderstands you. You won’t have time to cancel. This stays on until you turn it off.")
+                        Text("NanoDive can send messages, post, make payments, or delete items immediately, even if it misunderstands you. You won’t have time to cancel. This stays on until you turn it off.")
                     }
                 } header: {
                     Text("Safety")
                 } footer: {
                     Text(session.skipActionCountdowns
                          ? "Actions run without a countdown. Turn this off to restore the time to cancel."
-                         : "By default, OmniDive gives you three seconds to cancel actions it identifies as risky.")
+                         : "By default, NanoDive gives you three seconds to cancel actions it identifies as risky.")
                 }
 
                 Section("Diagnostics") {
+                    NavigationLink("Speed") { SpeedView() }
+                        .accessibilityIdentifier("speed")
                     NavigationLink("Recent problems") { ProblemsView() }
                         .accessibilityIdentifier("recent-problems")
                     NavigationLink("Recent taps") { RecentTapsView() }

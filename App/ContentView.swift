@@ -22,7 +22,7 @@ struct ContentView: View {
                     .id(session.eye.id)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
                     .arrives(0)
-                Text("OmniDive")
+                Text("NanoDive")
                     .font(.largeTitle.weight(.bold))
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: .trailing) {
@@ -73,7 +73,7 @@ struct ContentView: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: line.isReply ? .leading : .trailing)
-                            .accessibilityLabel((line.isReply ? "OmniDive: " : "You: ") + line.text)
+                            .accessibilityLabel((line.isReply ? "NanoDive: " : "You: ") + line.text)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                     if !session.conversation.isEmpty, session.canConfigure {
@@ -220,6 +220,7 @@ struct ModelPickers: View {
     private var actionTitle: String {
         switch session.actionChoice {
         case .automatic: "Automatic"
+        case .live: "ChatGPT Live"
         case .model(let id): session.actionCatalog.model(id).name
         }
     }
@@ -254,6 +255,7 @@ struct ModelPickers: View {
                 .onChange(of: session.canConfigure) { _, idle in
                     if !idle { showingActions = false }
                 }
+                if session.actionChoice != .live {
                 Divider()
                 LabeledContent {
                     Picker("Voice input", selection: $session.voiceChoice) {
@@ -286,6 +288,7 @@ struct ModelPickers: View {
                     }
                     .frame(minHeight: 48)
                 }
+                }
             }
             .pickerStyle(.menu)
             .buttonStyle(.borderless)
@@ -315,6 +318,7 @@ struct ModelPickers: View {
 
     private var hint: String {
         if session.isRunning { return "Stop the session to change models." }
+        if session.actionChoice == .live { return "ChatGPT hears you directly and sees your screen while a session runs. It answers as text. If it isn’t available, Claude takes over." }
         switch session.voiceChoice {
         case .automatic: return "Automatic uses Soniox when a key is available, otherwise Apple Speech."
         case .apple: return SpeechPipeline.worksOffline

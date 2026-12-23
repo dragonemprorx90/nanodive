@@ -11,7 +11,7 @@ extension Notification.Name {
 /// The Stop button in the Dynamic Island. A LiveActivityIntent runs in the app's process, so
 /// posting here reaches the running session without bringing the app to the front.
 struct StopSessionIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Stop OmniDive"
+    static var title: LocalizedStringResource = "Stop NanoDive"
     static var isDiscoverable: Bool = false
 
     func perform() async throws -> some IntentResult {
@@ -22,7 +22,7 @@ struct StopSessionIntent: LiveActivityIntent {
 
 /// The Cancel button shown while a risky action counts down.
 struct CancelConfirmationIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Cancel OmniDive Action"
+    static var title: LocalizedStringResource = "Cancel NanoDive Action"
     static var isDiscoverable: Bool = false
 
     func perform() async throws -> some IntentResult {
@@ -31,9 +31,9 @@ struct CancelConfirmationIntent: LiveActivityIntent {
     }
 }
 
-/// The camera button: opens OmniDive with the camera on, because iOS only lets an app in front start it.
+/// The camera button: opens NanoDive with the camera on, because iOS only lets an app in front start it.
 struct OpenCameraIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Show OmniDive Something"
+    static var title: LocalizedStringResource = "Show NanoDive Something"
     static var isDiscoverable: Bool = false
     static var openAppWhenRun: Bool = true
 

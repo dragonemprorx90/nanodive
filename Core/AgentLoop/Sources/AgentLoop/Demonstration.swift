@@ -54,7 +54,7 @@ struct Demonstration {
     var record: String {
         var text = "The user has just shown you how to do something on this phone\(name.isEmpty ? "" : ": \"\(name)\""). "
             + "You only watched. Work out from each screen to the next what they tapped or typed, then keep it with learn. "
-            + "Leave out detours, mistakes and OmniDive itself. Do nothing on the phone: no tap, no open.\nWhat came up, in order:\n"
+            + "Leave out detours, mistakes and NanoDive itself. Do nothing on the phone: no tap, no open.\nWhat came up, in order:\n"
         var number = 0
         for entry in entries {
             switch entry {

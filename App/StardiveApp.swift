@@ -29,7 +29,7 @@ struct StardiveApp: App {
 /// Starts a session from the Action Button, Shortcuts or Siri. It opens the app because iOS
 /// only lets an app begin recording and request a Live Activity while it is in front.
 struct StartSessionIntent: AppIntent {
-    static var title: LocalizedStringResource = "Start OmniDive"
+    static var title: LocalizedStringResource = "Start NanoDive"
     static var description = IntentDescription("Start listening so you can tell your iPhone what to do.")
     static var openAppWhenRun: Bool = true
 
@@ -40,10 +40,10 @@ struct StartSessionIntent: AppIntent {
     }
 }
 
-/// For Back Tap: starts OmniDive, or stops it without leaving the app in front.
+/// For Back Tap: starts NanoDive, or stops it without leaving the app in front.
 struct ToggleSessionIntent: AppIntent {
-    static var title: LocalizedStringResource = "Toggle OmniDive"
-    static var description = IntentDescription("Turn OmniDive on, or off if it is listening.")
+    static var title: LocalizedStringResource = "Toggle NanoDive"
+    static var description = IntentDescription("Turn NanoDive on, or off if it is listening.")
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -52,13 +52,13 @@ struct ToggleSessionIntent: AppIntent {
     }
 }
 
-/// For Shortcuts and automations: runs one command, starting OmniDive when it is off.
+/// For Shortcuts and automations: runs one command, starting NanoDive when it is off.
 struct AskIntent: AppIntent {
-    static var title: LocalizedStringResource = "Ask OmniDive"
-    static var description = IntentDescription("Tell OmniDive what to do, as if you had said it.")
-    static var parameterSummary: some ParameterSummary { Summary("Ask OmniDive to \(\.$command)") }
+    static var title: LocalizedStringResource = "Ask NanoDive"
+    static var description = IntentDescription("Tell NanoDive what to do, as if you had said it.")
+    static var parameterSummary: some ParameterSummary { Summary("Ask NanoDive to \(\.$command)") }
 
-    @Parameter(title: "Command", requestValueDialog: "What should OmniDive do?")
+    @Parameter(title: "Command", requestValueDialog: "What should NanoDive do?")
     var command: String
 
     @MainActor
@@ -73,19 +73,19 @@ struct StardiveShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: StartSessionIntent(),
             phrases: ["Start \(.applicationName)"],
-            shortTitle: "Start OmniDive",
+            shortTitle: "Start NanoDive",
             systemImageName: "waveform"
         )
         AppShortcut(
             intent: ToggleSessionIntent(),
             phrases: ["Toggle \(.applicationName)"],
-            shortTitle: "Toggle OmniDive",
+            shortTitle: "Toggle NanoDive",
             systemImageName: "power"
         )
         AppShortcut(
             intent: AskIntent(),
             phrases: ["Ask \(.applicationName)"],
-            shortTitle: "Ask OmniDive",
+            shortTitle: "Ask NanoDive",
             systemImageName: "bubble.left.fill"
         )
     }

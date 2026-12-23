@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// OmniDive's colours: black, red and purple, as in its icon.
+/// NanoDive's colours: black, red and purple, as in its icon.
 extension Color {
     static let crimson = Color(red: 1, green: 0.16, blue: 0.27)
     static let violet = Color(red: 0.70, green: 0.36, blue: 1)

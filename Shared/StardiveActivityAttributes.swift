@@ -23,7 +23,7 @@ struct StardiveActivityAttributes: ActivityAttributes {
         /// Whether `heard` is an answer: then it needs no title.
         var isAnswer: Bool { !heard.isEmpty && (label == "Done" || label == "Answering") }
         /// The eye already says that it listens.
-        var title: String { label == "Listening" ? "OmniDive" : label }
+        var title: String { label == "Listening" ? "NanoDive" : label }
     }
 
     var startedAt: Date

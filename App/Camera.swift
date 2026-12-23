@@ -17,7 +17,7 @@ final class Camera: ObservableObject {
     let session = AVCaptureSession()
     private var errors: NSObjectProtocol?
     private let frames = Frames()
-    private let queue = DispatchQueue(label: "omnidive.camera")
+    private let queue = DispatchQueue(label: "nanodive.camera")
 
     func toggle() async {
         if isOn { stop() } else { await start() }
@@ -29,12 +29,12 @@ final class Camera: ObservableObject {
         // iOS neither asks nor starts a camera for an app that is still on its way to the front.
         for _ in 0..<30 where UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(100)) }
         guard !isOn else { return }
-        guard UIApplication.shared.applicationState == .active else { return fail("Open OmniDive to turn the camera on.") }
+        guard UIApplication.shared.applicationState == .active else { return fail("Open NanoDive to turn the camera on.") }
         isOn = true
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             return fail(AVCaptureDevice.authorizationStatus(for: .video) == .restricted
                 ? "Screen Time blocks the camera. Allow it in Settings › Screen Time › Content & Privacy Restrictions."
-                : "Camera access is off. Turn it on in Settings › Apps › OmniDive.")
+                : "Camera access is off. Turn it on in Settings › Apps › NanoDive.")
         }
         if isOn { configure() }
     }

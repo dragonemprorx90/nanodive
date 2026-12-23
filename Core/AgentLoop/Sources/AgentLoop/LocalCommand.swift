@@ -57,7 +57,7 @@ enum LocalCommand: Equatable {
 }
 
 /// Turns the app's camera on or off. Like a `LocalCommand` it must be the whole utterance, but the app acts on it.
-/// "Open the camera" counts only while OmniDive is in front: elsewhere it is the phone's Camera app.
+/// "Open the camera" counts only while NanoDive is in front: elsewhere it is the phone's Camera app.
 public enum CameraCommand: Equatable {
     case on, off
 

@@ -10,6 +10,7 @@ final class SessionLog: @unchecked Sendable {
     private var lines: [String] = []
     private var taps: [String] = []
     private let limit = 400
+    private var looked = 0.0, touched = 0.0
     private let started = Date()
 
     func add(_ line: String) {
@@ -18,6 +19,15 @@ final class SessionLog: @unchecked Sendable {
         lines.append("\(stamp)  \(line)")
         if lines.count > limit { lines.removeFirst(lines.count - limit) }
         lock.unlock()
+    }
+
+    func addTime(looking: Double = 0, touching: Double = 0) {
+        lock.withLock { looked += looking; touched += touching }
+    }
+
+    /// Seconds spent on the phone since the last call of this.
+    func takeTimes() -> (looking: Double, touching: Double) {
+        lock.withLock { defer { looked = 0; touched = 0 }; return (looked, touched) }
     }
 
     var recent: [String] {
@@ -109,7 +119,7 @@ struct LoggedPhone: PhoneControl {
     let camera: Camera
 
     func observe(includeImage: Bool) async throws -> Observation {
-        var look = try await timed({ "look\(includeImage ? "" : ", elements only") (\($0.elements.count) elements)" }) {
+        var look = try await timed(looks: true, { "look\(includeImage ? "" : ", elements only") (\($0.elements.count) elements)" }) {
             try await phone.observe(includeImage: includeImage)
         }
         if includeImage { look.camera = await camera.photo() }
@@ -126,11 +136,13 @@ struct LoggedPhone: PhoneControl {
         try await timed({ "\(taps.count) taps together" }) { try await phone.perform(taps: taps, decidedFrom: observation) }
     }
 
-    private func timed<T>(_ what: (T) -> String, _ request: () async throws -> T) async throws -> T {
+    private func timed<T>(looks: Bool = false, _ what: (T) -> String, _ request: () async throws -> T) async throws -> T {
         let began = Date()
         func milliseconds() -> Int { Int(Date().timeIntervalSince(began) * 1000) }
         do {
             let result = try await request()
+            let seconds = Date().timeIntervalSince(began)
+            log.addTime(looking: looks ? seconds : 0, touching: looks ? 0 : seconds)
             log.add("  phone: \(what(result)) took \(milliseconds()) ms")
             return result
         } catch {

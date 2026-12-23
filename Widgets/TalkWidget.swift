@@ -2,9 +2,9 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// An eye on the Home or Lock Screen: a tap opens OmniDive and starts listening.
+/// An eye on the Home or Lock Screen: a tap opens NanoDive and starts listening.
 struct TalkWidget: Widget {
-    static let link = URL(string: "omnidive://talk")!
+    static let link = URL(string: "nanodive://talk")!
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "talk", intent: ChooseEyeIntent.self, provider: EyeProvider()) { entry in
@@ -69,7 +69,7 @@ struct TalkWidgetView: View {
                 EyePicture(eye: eye)
             }
         }
-        .accessibilityLabel("Talk to OmniDive")
+        .accessibilityLabel("Talk to NanoDive")
         .containerBackground(for: .widget) {
             if family == .accessoryCircular { AccessoryWidgetBackground() } else { Color.black }
         }

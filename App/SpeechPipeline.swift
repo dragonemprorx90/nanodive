@@ -1,11 +1,12 @@
 // Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import AVFoundation
+import SonioxSpeech
 import Speech
 
 /// Turns microphone buffers into utterances using Apple Speech.
 ///
-/// Recognition is restarted after each utterance:
-/// an utterance ends when the transcript has not changed for `endpointSilence` seconds.
+/// An utterance ends when the voice has been silent for a moment (see `SpokenSentence`). Recognition is
+/// started again after each one, and also when it ends by itself mid-sentence: the words so far are kept.
 final class SpeechPipeline {
     enum Failure: Error, CustomStringConvertible {
         case microphoneDenied, speechDenied, recognizerUnavailable
@@ -38,9 +39,6 @@ final class SpeechPipeline {
         mutating func reset() { count = 0 }
     }
 
-    /// Seconds without a transcript change that end an utterance.
-    var endpointSilence: TimeInterval = 0.7
-
     /// Apple Speech and the user's own server listen for one language at a time.
     enum Language: String, CaseIterable {
         case english = "en-US", arabic = "ar-SA"
@@ -53,11 +51,16 @@ final class SpeechPipeline {
         locale: Locale(identifier: Language.chosen.rawValue))
     private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var meter = VoiceMeter()
+    private var listening = false
+    /// What was said between two recognitions, for the next one.
+    private var held: [AVAudioPCMBuffer] = []
 
     // Main queue only.
     private var task: SFSpeechRecognitionTask?
-    private var current = ""
-    private var endpoint: DispatchWorkItem?
+    private var sentence = SpokenSentence()
+    private var changed = Date()
+    private var endpoint: Timer?
     private var running = false
     private var began = Date()
     private var streak = FailureStreak()
@@ -86,22 +89,40 @@ final class SpeechPipeline {
         guard let recognizer, recognizer.isAvailable else { throw Failure.recognizerUnavailable }
 
         running = true
+        lock.withLock { listening = true }
         beginRecognition()
     }
 
     func stop() {
         guard running else { return }
         running = false
-        endpoint?.cancel()
+        endpoint?.invalidate()
         endpoint = nil
         endRecognition()
-        current = ""
+        lock.withLock {
+            listening = false
+            held = []
+        }
+        sentence = SpokenSentence()
     }
 
     // MARK: - Audio thread
 
     func append(_ buffer: AVAudioPCMBuffer) {
-        lock.withLock { request?.append(buffer) }
+        guard buffer.frameLength > 0 else { return }
+        var level: Float = 0
+        if let samples = buffer.floatChannelData?[0] {
+            for index in 0..<Int(buffer.frameLength) { level += samples[index] * samples[index] }
+            level = (level / Float(buffer.frameLength)).squareRoot()
+        }
+        lock.withLock {
+            meter.add(level: level, seconds: Double(buffer.frameLength) / buffer.format.sampleRate)
+            if let request {
+                request.append(buffer)
+            } else if listening {
+                held = held.suffix(99) + [buffer]
+            }
+        }
     }
 
     // MARK: - Recognition (main queue)
@@ -115,9 +136,11 @@ final class SpeechPipeline {
         // Its name, which would otherwise be written as a commoner word.
         request.contextualStrings = ["Musa", "Hey Musa", "موسى"]
 
-        lock.lock()
-        self.request = request
-        lock.unlock()
+        lock.withLock {
+            held.forEach(request.append)
+            held = []
+            self.request = request
+        }
 
         began = Date()
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
@@ -144,17 +167,14 @@ final class SpeechPipeline {
         guard running, isCurrent else { return }
 
         if let result {
-            let text = result.bestTranscription.formattedString
-            if text != current {
+            // The metadata comes with the last result of a part; the text may begin anew after it.
+            if sentence.hear(result.bestTranscription.formattedString, closing: result.isFinal || result.speechRecognitionMetadata != nil) {
                 streak.reset()
-                current = text
-                onPartial?(text)
-                scheduleEndpoint()
+                changed = Date()
+                onPartial?(sentence.text)
+                watchForEnd()
             }
-            if result.isFinal {
-                finishUtterance()
-                return
-            }
+            if result.isFinal { return startOver() }
         }
         if let error {
             // Long silences end a task with an error; start a fresh one.
@@ -163,32 +183,41 @@ final class SpeechPipeline {
                 if onDevice {
                     localFailed = true
                     streak.reset()
-                    return finishUtterance(restartAfter: 0.3)
+                    return startOver(after: 0.3)
                 }
                 stop()
                 onFailure?("Apple Speech isn’t working. Check your connection and that Dictation is on in Settings › General › Keyboard, or choose another voice input. (\(lastError))")
                 return
             }
-            finishUtterance(restartAfter: 0.3)
+            startOver(after: 0.3)
         }
     }
 
-    private func scheduleEndpoint() {
-        endpoint?.cancel()
-        let item = DispatchWorkItem { [weak self] in self?.finishUtterance() }
-        endpoint = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + endpointSilence, execute: item)
+    private func watchForEnd() {
+        guard endpoint == nil else { return }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let quiet = self.lock.withLock { self.meter.quiet }
+            if SpokenSentence.isOver(self.sentence.text, unchanged: Date().timeIntervalSince(self.changed), quiet: quiet) { self.finishUtterance() }
+        }
+        // Also while a list is being scrolled.
+        RunLoop.main.add(timer, forMode: .common)
+        endpoint = timer
     }
 
-    private func finishUtterance(restartAfter delay: TimeInterval = 0) {
-        endpoint?.cancel()
+    private func finishUtterance() {
+        endpoint?.invalidate()
         endpoint = nil
-        let text = current.trimmingCharacters(in: .whitespacesAndNewlines)
-        current = ""
+        let text = sentence.text
+        sentence = SpokenSentence()
+        if !text.isEmpty { onUtterance?(text) }
+        startOver()
+    }
+
+    /// Starts recognition again. A sentence in progress goes on.
+    private func startOver(after delay: TimeInterval = 0) {
+        sentence.startOver()
         endRecognition()
-        if !text.isEmpty {
-            onUtterance?(text)
-        }
         restarts += 1
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.running, self.task == nil else { return }

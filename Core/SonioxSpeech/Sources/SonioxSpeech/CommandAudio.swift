@@ -44,8 +44,9 @@ struct CommandAudio {
                 samples = samples.suffix(Self.frameSize * 20)
             } else {
                 quietFrames += 1
-                // 0.8 s: people pause inside a sentence. A single word such as "stop" waits only 0.5 s.
-                if quietFrames == (voicedFrames < 20 ? 25 : 40) {
+                // 0.8 s: people pause inside a sentence. A single word such as "stop" waits only 0.5 s,
+                // and who has talked for three seconds gets 1.1 s to think.
+                if quietFrames >= (voicedFrames < 20 ? 25 : voicedFrames < 150 || discarding ? 40 : 55) {
                     // A fan that starts is as loud at the end; after speech it gets quieter.
                     if voicedFrames >= 5, !discarding, energy * 1.5 < loudest { clips.append(wav()) }
                     loudest = 0

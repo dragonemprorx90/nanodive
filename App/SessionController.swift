@@ -137,6 +137,8 @@ final class SessionController: ObservableObject {
     /// Set once words of the sentence being spoken went to the loop, which then waits for its end:
     /// whether a task was already running before them.
     private var busyBeforePartial: Bool?
+    /// The words of a sentence still being spoken. They stay on screen while the first ones are already acted on.
+    private var hearing: String?
 
     private init() {
         memory.isLearning = learnsAboutMe
@@ -188,6 +190,7 @@ final class SessionController: ObservableObject {
         lastTask = nil
         ears = Ears(onlyWhenCalled: onlyWhenCalled)
         busyBeforePartial = nil
+        hearing = nil
         log.add("session started")
         phase = .thinking
         label = "Starting"
@@ -351,6 +354,7 @@ final class SessionController: ObservableObject {
         mic.stop(restarting: restarting)
         appleSpeech?.stop()
         appleSpeech = nil
+        hearing = nil
         let previous = recognizer
         recognizer = nil
         return previous
@@ -555,13 +559,19 @@ final class SessionController: ObservableObject {
             guard let clean = own(heard), let text = ears.hear(partial: clean, at: .now) else { return }
             speaker?.interrupt()
             camera.problem = ""
-            if phase == .listening { show(.listening, "Listening", heard: text) }
+            hearing = Self.latest(text)
+            if phase == .listening || phase == .done || phase == .error {
+                show(.listening, "Listening", heard: Self.latest(text))
+            } else if phase != .confirming {
+                show(phase, label, heard: Self.latest(text))
+            }
             island.drop()
             if CameraCommand(utterance: text, inFront: isInFront) == nil {
                 if busyBeforePartial == nil { busyBeforePartial = phase != .listening }
                 await loop.handle(partial: text)
             }
         case .utterance(let heard):
+            hearing = nil
             guard let text = own(heard) else { return }
             await take(text, on: loop)
         case .tooLong:
@@ -581,8 +591,15 @@ final class SessionController: ObservableObject {
         }
     }
 
+    /// The end of a long sentence: the card has two lines, and the newest words show that it still listens.
+    private static func latest(_ text: String) -> String {
+        guard text.count > 75, let space = text.suffix(72).firstIndex(of: " ") else { return text }
+        return "…" + text[text.index(after: space)...]
+    }
+
     /// A task may have started from the first words of a sentence whose rest will never come.
     private func lose(_ loop: AgentLoop) async {
+        hearing = nil
         guard busyBeforePartial != nil else { return }
         busyBeforePartial = nil
         await loop.stop()
@@ -733,7 +750,7 @@ final class SessionController: ObservableObject {
         if let note = status.memoryNote { conversation.append(Line(text: note, isReply: true)) }
         if status.phase == .done || status.phase == .error, ears.taskEnded() { log.add("listening to everything again") }
         // The last answer stays readable until the user speaks again.
-        let detail = status.detail.isEmpty ? (conversation.last?.text ?? "") : status.detail
+        let detail = hearing != nil && !status.isReply && phase != .confirming ? hearing! : status.detail.isEmpty ? (conversation.last?.text ?? "") : status.detail
         show(phase, phase == .listening ? listeningLabel : status.label, heard: detail, countdown: status.countdown.map { Int($0.rounded(.up)) })
         // An answer in the middle of a long task; the last one comes down by itself.
         if status.isReply, phase == .acting { island.drop() }

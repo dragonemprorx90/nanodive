@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.9",
+          "buildVersion": "27",
+          "date": "2026-12-23T10:56:03Z",
+          "localizedDescription": "Long sentences: Musa waits for you to stop talking, keeps every word when speech recognition restarts halfway, and always shows your newest words.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.9/OmniDive.ipa",
+          "size": 5876320,
+          "sha256": "5366868859facce721cf323a7d88a3878f800f2ace55139b0083b7fe1e820bbd",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.8",
           "buildVersion": "26",
           "date": "2026-12-23T10:00:28Z",

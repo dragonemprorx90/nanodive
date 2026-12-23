@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.4",
+          "buildVersion": "22",
+          "date": "2026-12-23T04:31:15Z",
+          "localizedDescription": "One sentence the voice server misses no longer ends the session: OmniDive says so and keeps listening. Requests it no longer needs are cancelled, so waits don't pile up.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.4/OmniDive.ipa",
+          "size": 5820156,
+          "sha256": "795f3ce8b5adbb3d3cb5adc93120e545d9cb804b4c486134ab998493d2a86138",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.3",
           "buildVersion": "21",
           "date": "2026-12-23T03:53:14Z",

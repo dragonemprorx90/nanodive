@@ -132,6 +132,17 @@ final class OpenRouterSpeechTests: XCTestCase {
         await recognizer.stop()
     }
 
+    func testOneSentenceTheServerFailsOnDoesNotEndTheSession() async throws {
+        let (recognizer, recorder) = try await ownServer(["503", "Go home."])
+        recognizer.append(pcm16: speech + silence + silence)
+        try await eventually { recorder.events.count == 1 }
+        XCTAssertEqual(recorder.events, [.missed("Your voice server failed (HTTP 503).")])
+        recognizer.append(pcm16: speech + silence + silence)
+        try await eventually { recorder.utterances == ["Go home."] }
+        XCTAssertEqual(recorder.failures, [])
+        await recognizer.stop()
+    }
+
     func testScribeModelsSendPCMAndCommitOnlyOnce() async throws {
         for model in [OpenRouterSpeechRecognizer.Model.scribeRealtime, .scribeLive] {
             let service = FakeSoniox { socket, _ in socket.reply(#"{"message_type":"session_started"}"#) }
@@ -290,7 +301,7 @@ private final class TranscriptionStub: URLProtocol {
                 client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
                 return
             }
-            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: text == "503" ? 503 : 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data(#"{"text":"\#(text)"}"#.utf8))
             client?.urlProtocolDidFinishLoading(self)
             return

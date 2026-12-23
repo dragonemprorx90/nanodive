@@ -266,6 +266,8 @@ public enum SpeechEvent: Sendable, Equatable {
     case utterance(String)
     /// A recording ran on without a pause and was dropped; recognition goes on.
     case tooLong
+    /// One utterance could not be recognised; the text says why. Recognition goes on.
+    case missed(String)
     /// Recognition stopped working; the text says why.
     case failed(String)
 }

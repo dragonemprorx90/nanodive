@@ -5,6 +5,8 @@ import hmac
 import io
 import json
 import os
+import select
+import socket
 import threading
 import time
 import wave
@@ -38,7 +40,7 @@ def pick(probs) -> str:
 
 def unsure(segment) -> bool:
     """Real commands score -0.5 or better, even with birds behind them; noise taken for words about -1."""
-    return segment.avg_logprob < -0.8 or (segment.avg_logprob < -0.5 and segment.no_speech_prob > 0.3)
+    return segment.avg_logprob < -0.8 or segment.compression_ratio > 2.4 or (segment.avg_logprob < -0.5 and segment.no_speech_prob > 0.3)
 
 
 class Voice:
@@ -52,11 +54,17 @@ class Voice:
             self.last = self.encode(features[..., :self.window * 100])
         return self.last
 
-    def text(self, audio, lang=None) -> str:
+    def text(self, audio, lang=None, gone=lambda: False) -> str:
         with BUSY:
-            self.window = window(len(audio) / 16_000)
+            if gone():  # the app gave up while this waited; working on it would only make the next one wait too
+                raise TimeoutError("nobody is waiting")
+            seconds = len(audio) / 16_000
+            self.window = window(seconds)
             words = lambda lang, hints=None: self.model.transcribe(audio, beam_size=1, without_timestamps=True, vad_filter=True,
-                                                                   language=lang, hotwords=hints)
+                                                                   language=lang, hotwords=hints,
+                                                                   # One try, of a length people can speak: on unclear sound
+                                                                   # the usual five heavier tries took up to 50 s.
+                                                                   temperature=0.0, max_new_tokens=int(20 + seconds * 10))
             self.last = None
             if lang not in LANGS:
                 _, info = words(None)  # only guesses the language: words are written once segments are read
@@ -133,6 +141,13 @@ class Handler(BaseHTTPRequestHandler):
             return ok
         return STRANGERS.admits(caller, ok)  # False: hang up without a word
 
+    def gone(self) -> bool:
+        """Whether the caller hung up."""
+        try:
+            return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return True
+
     def do_GET(self):
         if self.allowed():
             self.answer(200 if self.path == "/health" else 404, {"ok": self.path == "/health"})
@@ -151,7 +166,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(400, {"error": "not a sound file"})
         start = time.time()
         try:
-            text = VOICE.text(audio, self.headers.get("speech-language"))
+            text = VOICE.text(audio, self.headers.get("speech-language"), self.gone)
+        except TimeoutError:
+            return print(f"skipped {len(audio) / 16_000:.1f} s of sound: the app gave up", flush=True)
         except Exception as e:  # noqa: BLE001
             print("failed:", repr(e)[:200], flush=True)
             return self.answer(500, {"error": type(e).__name__})

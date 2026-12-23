@@ -543,17 +543,26 @@ final class SessionController: ObservableObject {
             await take(text, on: loop)
         case .tooLong:
             log.add("dropped a recording longer than 30 s")
-            // A task may have started from its first words; the rest will never come.
-            if busyBeforePartial != nil {
-                busyBeforePartial = nil
-                await loop.stop()
-            }
+            await lose(loop)
             if phase == .listening { show(.listening, "Say it again", heard: "I heard 30 seconds without a pause. Try a shorter command, or a quieter place.") }
+        case .missed(let reason):
+            log.add("missed a sentence: \(reason)")
+            Problems.add("Voice: \(reason)")
+            await lose(loop)
+            if phase == .listening { show(.listening, "Say it again", heard: "I missed that. \(reason)") }
+            island.drop()
         case .failed(let reason):
             log.add("speech failed: \(reason)")
             problem = reason
             await stop()
         }
+    }
+
+    /// A task may have started from the first words of a sentence whose rest will never come.
+    private func lose(_ loop: AgentLoop) async {
+        guard busyBeforePartial != nil else { return }
+        busyBeforePartial = nil
+        await loop.stop()
     }
 
     /// Acts on a finished sentence, if it is meant for OmniDive.

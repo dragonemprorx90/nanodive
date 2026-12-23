@@ -245,6 +245,8 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
             guard draftsRunning == 0, min(recording.voicedFrames, voiced - (draft?.voiced ?? 0)) >= 40 else { return }
         }
         guard var request = try? transcription(recording.soFar) else { return }
+        // More was said since: nobody needs the answer about the earlier pause.
+        if let draft, draft.isWhole { draft.text.cancel() }
         request.timeoutInterval = 4
         draftsRunning += 1
         let sentence = sentence
@@ -290,12 +292,21 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     }
 
     private func transcribe(_ wav: Data) async throws {
-        let request = try transcription(wav)
+        var request = try transcription(wav)
+        if usesOwnServer { request.timeoutInterval = 6 }
         do {
             deliver(final: try await words(request, insists: true))
         } catch let error as URLError where usesOwnServer && error.code != .cancelled {
-            throw Failure.serverUnreachable
+            miss(Failure.serverUnreachable)
+        } catch Failure.serverRejected(let code) where code >= 500 {
+            miss(Failure.serverRejected(code))
         }
+    }
+
+    /// One lost sentence is no reason to stop listening.
+    private func miss(_ failure: Failure) {
+        nextSentence()
+        if !stopped { output.yield(.missed(failure.localizedDescription)) }
     }
 
     private func words(_ request: URLRequest, insists: Bool = false) async throws -> String {

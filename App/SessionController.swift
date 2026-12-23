@@ -43,6 +43,17 @@ final class SessionController: ObservableObject {
     @Published var speaksReplies = UserDefaults.standard.object(forKey: "speaksReplies") as? Bool ?? true {
         didSet { UserDefaults.standard.set(speaksReplies, forKey: "speaksReplies") }
     }
+    /// Whether a session starts out ignoring everything said without "Omni" first.
+    @Published var onlyWhenCalled = UserDefaults.standard.bool(forKey: "onlyWhenCalled") {
+        didSet { UserDefaults.standard.set(onlyWhenCalled, forKey: "onlyWhenCalled") }
+    }
+    /// How long a task that goes on, such as a game, may take, in minutes, and what it may cost, in dollars.
+    @Published var ongoingMinutes = UserDefaults.standard.object(forKey: "ongoingMinutes") as? Int ?? 30 {
+        didSet { UserDefaults.standard.set(ongoingMinutes, forKey: "ongoingMinutes") }
+    }
+    @Published var ongoingDollars = UserDefaults.standard.object(forKey: "ongoingDollars") as? Double ?? 1 {
+        didSet { UserDefaults.standard.set(ongoingDollars, forKey: "ongoingDollars") }
+    }
     @Published var showsCursor = UserDefaults.standard.object(forKey: "showsCursor") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsCursor, forKey: "showsCursor") }
     }
@@ -108,6 +119,10 @@ final class SessionController: ObservableObject {
     private var modelName = ""
     private var lastTask: TaskMetrics?
     private var log = SessionLog()
+    private var ears = Ears()
+    /// Set once words of the sentence being spoken went to the loop, which then waits for its end:
+    /// whether a task was already running before them.
+    private var busyBeforePartial: Bool?
 
     private init() {
         memory.isLearning = learnsAboutMe
@@ -157,6 +172,8 @@ final class SessionController: ObservableObject {
         sessionStart = conversation.count
         camera.problem = ""
         lastTask = nil
+        ears = Ears(onlyWhenCalled: onlyWhenCalled)
+        busyBeforePartial = nil
         log.add("session started")
         phase = .thinking
         label = "Starting"
@@ -178,6 +195,9 @@ final class SessionController: ObservableObject {
             var config = AgentLoopConfig()
             if skipActionCountdowns { config.confirmationSeconds = 0 }
             config.memory = memory
+            config.ongoingTime = Double(ongoingMinutes) * 60
+            config.ongoingBudget = ongoingDollars
+            config.spent = { Spending().total(.month) }
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log, floating: floating, camera: camera), model: model, config: config)
             self.loop = loop
             modelName = model.name
@@ -344,7 +364,7 @@ final class SessionController: ObservableObject {
                 if self.loop === loop, !Task.isCancelled { await self.detachInput(restarting: true)?.stop() }
                 throw error
             }
-            self.show(.listening, "Listening", heard: "")
+            self.show(.listening, listeningLabel, heard: "")
         }, fail: { [weak self] message in
             guard let self, let loop = self.loop else { return }
             self.problem = message
@@ -510,14 +530,17 @@ final class SessionController: ObservableObject {
         guard self.loop === loop else { return }
         switch event {
         case .partial(let heard):
-            guard let text = own(heard) else { return }
+            guard let clean = own(heard), let text = ears.hear(partial: clean, at: .now) else { return }
+            speaker?.interrupt()
             camera.problem = ""
             if phase == .listening { show(.listening, "Listening", heard: text) }
-            if CameraCommand(utterance: text, inFront: isInFront) == nil { await loop.handle(partial: text) }
+            if CameraCommand(utterance: text, inFront: isInFront) == nil {
+                if busyBeforePartial == nil { busyBeforePartial = phase != .listening }
+                await loop.handle(partial: text)
+            }
         case .utterance(let heard):
             guard let text = own(heard) else { return }
-            log.add("heard: \(text)")
-            await carryOut(text, on: loop)
+            await take(text, on: loop)
         case .tooLong:
             log.add("dropped a recording longer than 30 s")
             if phase == .listening { show(.listening, "Say it again", heard: "I heard 30 seconds without a pause. Try a shorter command, or a quieter place.") }
@@ -527,6 +550,40 @@ final class SessionController: ObservableObject {
             await stop()
         }
     }
+
+    /// Acts on a finished sentence, if it is meant for OmniDive.
+    private func take(_ spoken: String, on loop: AgentLoop) async {
+        let busyBefore = busyBeforePartial
+        busyBeforePartial = nil
+        let heard = ears.hear(spoken, at: .now, busy: busyBefore ?? (phase != .listening))
+        if heard == .ignored { return log.add("ignored: said without Omni") }
+        speaker?.interrupt()
+        log.add("heard: \(spoken)")
+        switch heard {
+        case .act(let text):
+            await carryOut(text, on: loop)
+        case .ignored:
+            break
+        case .called:
+            if phase == .listening { show(.listening, "Yes?", heard: "I’m listening.") }
+        case .nowIgnoring:
+            tell("I’ll ignore everything until you say Omni.", about: spoken)
+            // The loop is waiting for the end of this sentence; the task goes on after it.
+            if busyBefore != nil { await loop.handle(utterance: spoken) }
+        case .nowListening:
+            tell("I’m listening to everything again.", about: spoken)
+        }
+    }
+
+    /// Answers without the model.
+    private func tell(_ answer: String, about spoken: String) {
+        conversation.append(Line(text: spoken, isReply: false))
+        conversation.append(Line(text: answer, isReply: true))
+        speaker?.say(answer)
+        if phase == .listening { show(.listening, listeningLabel, heard: answer) }
+    }
+
+    private var listeningLabel: String { ears.onlyWhenCalled ? "Say “Omni”" : "Listening" }
 
     private func carryOut(_ text: String, on loop: AgentLoop) async {
         camera.problem = ""
@@ -550,7 +607,7 @@ final class SessionController: ObservableObject {
 
     /// Turns the camera on or off by voice. iOS only lets an app in front start it.
     private func look(_ command: CameraCommand) async {
-        show(.listening, "Listening", heard: "")
+        show(.listening, listeningLabel, heard: "")
         guard command == .on else { return camera.stop() }
         if UIApplication.shared.applicationState != .active, let phone {
             do {
@@ -574,14 +631,13 @@ final class SessionController: ObservableObject {
         guard UIApplication.shared.applicationState == .active else { throw ToggleFailure.noRunner }
     }
 
-    /// What the user said, or nil when the microphone only heard a spoken reply. Their words end the reply.
+    /// What the user said, or nil when the microphone only heard a spoken reply.
     private func own(_ heard: String) -> String? {
         guard let speaker else { return heard }
         guard let text = speaker.clean(heard) else {
             log.add("ignored its own voice")
             return nil
         }
-        speaker.interrupt()
         return text
     }
 
@@ -636,8 +692,9 @@ final class SessionController: ObservableObject {
         }
         if status.phase == .error { Problems.add("\(status.label): \(status.detail)") }
         if let note = status.memoryNote { conversation.append(Line(text: note, isReply: true)) }
+        if status.phase == .done || status.phase == .error, ears.taskEnded() { log.add("listening to everything again") }
         let detail = status.detail.isEmpty ? (utterances.last ?? "") : status.detail
-        show(phase, status.label, heard: detail, countdown: status.countdown.map { Int($0.rounded(.up)) })
+        show(phase, phase == .listening ? listeningLabel : status.label, heard: detail, countdown: status.countdown.map { Int($0.rounded(.up)) })
     }
 
     private func show(_ phase: Phase, _ label: String, heard: String, countdown: Int? = nil) {

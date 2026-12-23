@@ -2,7 +2,8 @@ import Foundation
 
 /// Limits and timings of an `AgentLoop`.
 public struct AgentLoopConfig: Sendable {
-    /// Phone actions one task may perform before it is stopped with an error.
+    /// Phone actions one task may perform before it is stopped with an error. An ongoing task may
+    /// perform this many, and make `maxModelCalls`, each time it wakes.
     public var maxActions: Int
     /// Model calls one task may make before it is stopped with an error. A task always makes
     /// its first call.
@@ -36,6 +37,20 @@ public struct AgentLoopConfig: Sendable {
     /// phone together. Only spent while the screen is still as the model saw it.
     public var tapGatherPause: TimeInterval
 
+    /// How long an ongoing task, such as a game, may go on, in seconds.
+    public var ongoingTime: TimeInterval
+    /// How much an ongoing task may add to `spent`.
+    public var ongoingBudget: Double
+    /// What the model has cost so far. Read before and during an ongoing task.
+    public var spent: @Sendable () -> Double
+    /// Seconds between two looks while an ongoing task waits for the screen to change. They cost no model call.
+    public var watchInterval: TimeInterval
+    /// How soon the model is asked again after it did something and then waits, though nothing changed:
+    /// the answer to a quick move can come before the first look.
+    public var firstRecheck: TimeInterval
+    /// How soon the model is asked again otherwise, though nothing changed.
+    public var recheck: TimeInterval
+
     /// What is known about the user and was asked lately. Kept by the app between sessions.
     public var memory: LongMemory
 
@@ -52,6 +67,12 @@ public struct AgentLoopConfig: Sendable {
         earlyLookLifetime: TimeInterval = 2,
         maxTapsTogether: Int = 8,
         tapGatherPause: TimeInterval = 0.04,
+        ongoingTime: TimeInterval = 1800,
+        ongoingBudget: Double = 1,
+        spent: @escaping @Sendable () -> Double = { 0 },
+        watchInterval: TimeInterval = 1,
+        firstRecheck: TimeInterval = 5,
+        recheck: TimeInterval = 60,
         memory: LongMemory = LongMemory()
     ) {
         self.maxActions = maxActions
@@ -66,6 +87,12 @@ public struct AgentLoopConfig: Sendable {
         self.earlyLookLifetime = earlyLookLifetime
         self.maxTapsTogether = maxTapsTogether
         self.tapGatherPause = tapGatherPause
+        self.ongoingTime = ongoingTime
+        self.ongoingBudget = ongoingBudget
+        self.spent = spent
+        self.watchInterval = watchInterval
+        self.firstRecheck = firstRecheck
+        self.recheck = recheck
         self.memory = memory
     }
 }

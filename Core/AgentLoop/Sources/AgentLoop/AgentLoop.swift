@@ -60,6 +60,12 @@ import StardiveProtocol
 /// second. The Cancel button, a stop command, a new utterance, or the first partial transcript
 /// of new speech cancels the countdown, and the action is never performed.
 ///
+/// **Ongoing tasks.** A reply that ends in `watch` keeps the task going: a game, or anything to
+/// keep an eye on. The loop then looks at the phone every `AgentLoopConfig.watchInterval`
+/// without asking the model, and asks it again when `ScreenWatch` sees a change, or after a
+/// while without one. The step limits count anew each time; `ongoingTime` and `ongoingBudget` bound
+/// the whole. Speech meanwhile corrects the task as usual, and the task goes on.
+///
 /// **Status.** `statuses` starts with "Listening" and never repeats a status twice in a row.
 /// While acting, `detail` is the utterance being worked on. A `say` shows its text, and if a
 /// task said something, "Done" keeps that answer as its detail in place of the model's summary,
@@ -163,6 +169,11 @@ public actor AgentLoop {
         if var corrected = assignment, corrected.acceptsCorrection(at: now, window: config.correctionWindow) {
             // A sentence whose turn died before it ended is replaced, not kept as an instruction line.
             if corrected.isSpoken { corrected.earlier = corrected.instruction }
+            if corrected.ongoing != nil {
+                // Half an hour of side remarks would bury what the task is.
+                let lines = corrected.earlier.split(separator: "\n")
+                if lines.count > 9 { corrected.earlier = (lines.prefix(1) + lines.suffix(8)).joined(separator: "\n") }
+            }
             corrected.spoken = heard
             corrected.isSpoken = isSpoken
             corrected.spokenAt = isSpoken ? now : nil
@@ -368,13 +379,18 @@ public actor AgentLoop {
             let performed = turn.metrics.actions
             let end = try await runBatch(decidedFrom: observation, turn: &turn)
             if case .done = end { return }
+            if case .watch(let what, let touched) = end {
+                observation = try await watch(for: what, afterTouching: touched, from: observation, turn: &turn)
+                lookedAt = clock.now()
+                continue
+            }
             // Checked before settling and looking, which would only delay the error. Calls
             // made while the user was speaking are bounded by the speech itself.
-            guard turn.metrics.modelCalls - turn.metrics.earlyModelCalls < config.maxModelCalls else {
+            guard turn.metrics.modelCalls - turn.metrics.earlyModelCalls - turn.callsBefore < config.maxModelCalls else {
                 throw TaskFailure.limit("Stopped after \(config.maxModelCalls) model calls without finishing")
             }
             switch end {
-            case .done:
+            case .done, .watch:
                 return
             case .reconsider(let checked):
                 observation = checked
@@ -395,6 +411,62 @@ public actor AgentLoop {
             }
             lookedAt = clock.now()
         }
+    }
+
+    /// Waits until the screen changes, without asking the model, and returns the look to ask it with.
+    private func watch(for what: String, afterTouching touched: Bool, from decided: Observation, turn: inout Turn) async throws -> Observation {
+        guard try owns(turn) else { throw CancellationError() }
+        if assignment?.ongoing == nil { assignment?.ongoing = (clock.now(), config.spent()) }
+        emit(.watching(what))
+        turn.actionsBefore = turn.metrics.actions
+        turn.callsBefore = turn.metrics.modelCalls - turn.metrics.earlyModelCalls
+        // What changed while the model was thinking counts too, unless the task's own steps changed it.
+        var look = touched ? try await settledLook() : decided
+        turn.screen.begin(at: look)
+        turn.idleWatches = touched ? 0 : turn.idleWatches + 1
+        // Each time it woke for nothing, it is asked less soon.
+        let earliest = clock.now().addingTimeInterval(touched ? 0 : min(15, pow(2, Double(min(turn.idleWatches, 5) - 1)) - 1))
+        let latest = clock.now().addingTimeInterval(touched ? config.firstRecheck : config.recheck)
+        var failures = 0
+        while true {
+            try checkOngoing(turn)
+            try await clock.sleep(seconds: config.watchInterval)
+            do {
+                look = try await onPhone { try await self.phone.observe(includeImage: true) }
+                failures = 0
+            } catch let failure as TaskFailure {
+                failures += 1
+                if failures >= 5 { throw failure }
+                continue
+            }
+            let changed = turn.screen.changed(look)
+            if (changed && clock.now() >= earliest) || clock.now() >= latest {
+                noteWatch(changed ? "the screen changed" : "nothing seemed to change", for: turn.assignmentID)
+                return look
+            }
+        }
+    }
+
+    /// Ends an ongoing task that has used up its time or money.
+    private func checkOngoing(_ turn: Turn) throws {
+        guard let ongoing = assignment?.ongoing else { return }
+        let limit: String
+        if clock.now().timeIntervalSince(ongoing.since) >= config.ongoingTime {
+            limit = "\(Int(config.ongoingTime / 60)) minutes"
+        } else if config.spent() - ongoing.spentBefore >= config.ongoingBudget {
+            limit = String(format: "$%.2f of Claude credit", config.ongoingBudget)
+        } else {
+            return
+        }
+        remember("Not finished: paused at the limit of \(limit)", for: turn.assignmentID)
+        throw TaskFailure.limit("Paused after \(limit). Say \u{201C}keep going\u{201D} to carry on.")
+    }
+
+    /// Only the last of several watches in a row is worth telling the model.
+    private func noteWatch(_ outcome: String, for assignmentID: Int) {
+        guard assignment?.id == assignmentID else { return }
+        if case .watch? = assignment?.history.last?.action { assignment?.history.removeLast() }
+        record(CompletedStep(action: .watch(what: ""), outcome: outcome), for: assignmentID)
     }
 
     /// Waits, with the configured strategy, for the screen to stop changing.
@@ -420,6 +492,8 @@ public actor AgentLoop {
         /// The model must decide again from a new look. `afterTouching` is false when the batch
         /// performed nothing on the phone, so there is no change to wait out.
         case lookAgain(afterTouching: Bool)
+        /// The task goes on once the screen changes.
+        case watch(String, afterTouching: Bool)
         /// Nothing was performed; the same look can serve a revised instruction or target.
         case askAgain
     }
@@ -483,7 +557,9 @@ public actor AgentLoop {
             return try await openPostComposer(on: observation, turn: &turn)
         }
         let request = ModelRequest(
-            instruction: assignment.instruction, observation: observation, history: assignment.history,
+            instruction: assignment.instruction, observation: observation,
+            // The steps of a long game would cost more than they tell.
+            history: assignment.ongoing == nil ? assignment.history : assignment.history.suffix(24),
             sentenceUnfinished: early, earlier: earlierExchanges(before: assignment.id), known: config.memory.told
         )
         turn.metrics.modelCalls += 1
@@ -579,9 +655,11 @@ public actor AgentLoop {
                     if refusal == nil { emit(.acting(action, detail: fact)) }
                 case .confirm(let what):
                     announcedRisk = what
+                case .watch(let what):
+                    return .watch(what, afterTouching: touchedPhone)
                 default:
                     guard trust.permits(action) else { return .lookAgain(afterTouching: touchedPhone) }
-                    guard turn.metrics.actions < config.maxActions else {
+                    guard turn.metrics.actions - turn.actionsBefore < config.maxActions else {
                         throw TaskFailure.limit("Stopped after \(config.maxActions) actions without finishing")
                     }
                     if let problem = observation.problem(with: action) {
@@ -614,7 +692,7 @@ public actor AgentLoop {
                                 return touchedPhone ? .lookAgain(afterTouching: true) : .askAgain
                             }
                         }
-                        let performed = turn.metrics.actions + together.count
+                        let performed = turn.metrics.actions - turn.actionsBefore + together.count
                         guard let next = reply.takeArrivedAction(where: { tap in
                             guard tap.isTap, trustAfter.permits(tap), performed < config.maxActions,
                                   observation.problem(with: tap) == nil,
@@ -628,8 +706,14 @@ public actor AgentLoop {
                         together.append(next)
                         trustAfter = trustAfter.after(next, decidedFrom: observation)
                     }
-                    if action.isTap, clock.now().timeIntervalSince(observation.capturedAt) >= Self.tapFreshness {
-                        let fresh = try await onPhone { try await self.phone.observe(includeImage: false) }
+                    var aimed = action.isTap
+                    if case .drag = action { aimed = true }
+                    if aimed, clock.now().timeIntervalSince(observation.capturedAt) >= Self.tapFreshness {
+                        // A picture is needed only where no control is listed.
+                        let unlisted = together.contains { step in
+                            observation.point(of: step).map { observation.elements(atX: $0.x, y: $0.y).isEmpty } ?? false
+                        }
+                        let fresh = try await onPhone { try await self.phone.observe(includeImage: unlisted) }
                         guard (!openingPost || PostComposer.button(on: fresh) != nil),
                               together.allSatisfy({ fresh.stillShows($0, from: observation) }) else {
                             record(CompletedStep(action: action, outcome: "not tapped: target changed; choose from the new screen"),
@@ -754,7 +838,7 @@ public actor AgentLoop {
     /// at the name the transcript ends in, which the next word may change.
     private func needsRestOfSentence(_ action: Action, on observation: Observation, heard: String) -> Bool {
         switch action {
-        case .done, .say, .remember, .forget, .confirm, .type, .enter:
+        case .done, .say, .remember, .forget, .confirm, .watch, .type, .enter, .drag:
             return true
         case .wait, .swipe, .home:
             return false
@@ -853,6 +937,10 @@ public actor AgentLoop {
             if !opened, before.appBundleID == after.appBundleID { turn.unconfirmedEditor = target }
             assignment?.history[index].outcome = opened
                 ? "editor opened" : "touch sent, no editor visible; check the screen before continuing"
+        } else if case .tapPoint(let x, let y) = step.action, let old = ScreenPicture(before), let new = ScreenPicture(after),
+                  !new.matches(old, x: x, y: y, on: after) {
+            // Something unlisted reacted, such as a piece on a board.
+            return
         } else if before.sameControls(as: after), ScreenTrust.asObserved.after(step.action, decidedFrom: before) == .unknown {
             assignment?.history[index].outcome = "touch sent, controls unchanged; do not blindly repeat"
             if case .tapPoint(let x, let y) = step.action, !before.keyboardVisible {
@@ -926,6 +1014,8 @@ private struct Assignment {
     var history: [CompletedStep] = []
     /// When the last turn ended; nil while one is running.
     var endedAt: Date?
+    /// Set once the task turned out to be one that goes on: when that was, and what the model had cost until then.
+    var ongoing: (since: Date, spentBefore: Double)?
 
     /// What the user asked for, with corrections on new lines.
     var instruction: String { earlier.isEmpty ? spoken : earlier + "\n" + spoken }
@@ -950,6 +1040,12 @@ private struct Turn: Sendable {
     var firstPerformedAt: Date?
     var unconfirmedEditor: ScreenElement?
     var missedPoint: MissedPoint?
+    /// What an ongoing task has learned about the screen, and how often in a row it woke for nothing.
+    var screen = ScreenWatch()
+    var idleWatches = 0
+    /// The step counts when an ongoing task last woke; the limits count from there.
+    var actionsBefore = 0
+    var callsBefore = 0
     /// The text of the turn's latest `say`.
     var answer: String?
     /// Whether the model has declared the instruction complete.

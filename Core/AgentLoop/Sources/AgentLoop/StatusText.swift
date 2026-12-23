@@ -47,6 +47,8 @@ extension Action {
         case .say: "Answering"
         case .remember: "Remembering"
         case .forget: "Forgetting"
+        case .drag: "Dragging"
+        case .watch: "Watching"
         case .done: "Done"
         }
     }
@@ -75,6 +77,11 @@ extension AgentStatus {
     /// `detail` is the utterance being worked on, or the text of a `say`.
     static func acting(_ action: Action, detail: String) -> AgentStatus {
         AgentStatus(phase: .acting, label: action.statusLabel, detail: detail)
+    }
+
+    /// Between the steps of an ongoing task.
+    static func watching(_ what: String) -> AgentStatus {
+        AgentStatus(phase: .acting, label: Action.watch(what: "").statusLabel, detail: what)
     }
 
     static func confirming(_ what: String, secondsLeft: Int) -> AgentStatus {

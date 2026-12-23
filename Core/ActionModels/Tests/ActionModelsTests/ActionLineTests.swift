@@ -11,6 +11,11 @@ final class ActionLineTests: XCTestCase {
             (#"type "hello world""#, .type(text: "hello world")),
             ("enter", .enter),
             ("swipe up", .swipe(.up)),
+            ("drag 26 572 26 468", .drag(x: 26, y: 572, toX: 26, toY: 468)),
+            ("drag 26, 572 -> 26, 468", .drag(x: 26, y: 572, toX: 26, toY: 468)),
+            ("drag (26, 572) to (26, 468)", .drag(x: 26, y: 572, toX: 26, toY: 468)),
+            ("watch", .watch(what: "")),
+            ("watch \"the opponent's move\"", .watch(what: "the opponent's move")),
             ("swipe left", .swipe(.left)),
             ("home", .home),
             (#"open "Calculator""#, .open(app: "Calculator")),
@@ -144,7 +149,7 @@ final class ActionLineTests: XCTestCase {
     func testFormatIsCanonicalAndRoundTrips() {
         let actions: [Action] = [
             .tap(element: 3), .tapPoint(x: 376, y: 870), .tapPoint(x: 10.5, y: -2), .type(text: #"a "quoted" \ line"# + "\nnext"),
-            .enter, .swipe(.right), .home, .open(app: "Calculator"), .wait(seconds: 1.5),
+            .enter, .swipe(.right), .home, .open(app: "Calculator"), .wait(seconds: 1.5), .drag(x: 1, y: 2.5, toX: 3, toY: 4), .watch(what: "a move"), .watch(what: ""),
             .confirm(what: "Delete the alarm"), .say(text: "It's 56"), .done(summary: "Done it"), .done(summary: ""),
         ]
         XCTAssertEqual(ActionLine.format(.tapPoint(x: 376, y: 870)), "tap_xy 376 870")

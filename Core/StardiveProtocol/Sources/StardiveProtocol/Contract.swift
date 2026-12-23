@@ -97,6 +97,8 @@ public enum SwipeDirection: String, Sendable, Codable, CaseIterable {
 ///     say "<text>"              a short answer for the user
 ///     remember "<fact>"         keep a lasting fact about the user
 ///     forget "<fact>"           drop one
+///     drag <x> <y> <x> <y>      press at the first point, move to the second, let go
+///     watch "<what>"            an ongoing instruction: wait for the screen to change, then ask again
 ///     done "<few words>"        the instruction is complete
 public enum Action: Sendable, Equatable {
     case tap(element: Int)
@@ -111,12 +113,14 @@ public enum Action: Sendable, Equatable {
     case say(text: String)
     case remember(fact: String)
     case forget(fact: String)
+    case drag(x: Double, y: Double, toX: Double, toY: Double)
+    case watch(what: String)
     case done(summary: String)
 
     /// Whether a `PhoneControl` performs this action. The loop handles the others.
     public var touchesPhone: Bool {
         switch self {
-        case .confirm, .say, .remember, .forget, .done: false
+        case .confirm, .say, .remember, .forget, .watch, .done: false
         default: true
         }
     }

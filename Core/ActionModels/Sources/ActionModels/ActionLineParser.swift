@@ -6,7 +6,7 @@ import StardiveProtocol
 /// that are not actions are skipped (see `ActionLine.parse`). A line holding several actions is
 /// read as all of them when they are run together after a number, as in "tap 38tap_xy 376 905"
 /// (Cerebras sometimes drops the newline between them), or separated by "," or ";", as in
-/// "tap 37, tap 40". The text of `type`, `say`, `open`, `confirm`, `remember`, `forget` and `done` is never split.
+/// "tap 37, tap 40". The text of `type`, `say`, `open`, `confirm`, `remember`, `forget`, `watch` and `done` is never split.
 public struct ActionLineParser: Sendable {
     private var pending = ""
 
@@ -29,7 +29,7 @@ public struct ActionLineParser: Sendable {
         return Self.actions(onLine: pending[...])
     }
 
-    private static let keywords = ["tap", "type", "enter", "swipe", "home", "open", "wait", "confirm", "say", "remember", "forget", "done"]
+    private static let keywords = ["tap", "type", "enter", "swipe", "home", "open", "wait", "confirm", "say", "remember", "forget", "drag", "watch", "done"]
 
     /// The actions on `line`: the pieces of a split line when there are two or more and every
     /// one parses, or else the line read as one action, or none.
@@ -73,7 +73,7 @@ public struct ActionLineParser: Sendable {
 
     private static func carriesText(_ action: Action) -> Bool {
         switch action {
-        case .type, .say, .open, .confirm, .remember, .forget, .done: true
+        case .type, .say, .open, .confirm, .remember, .forget, .watch, .done: true
         default: false
         }
     }

@@ -74,6 +74,32 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Only when I say “Omni”", isOn: $session.onlyWhenCalled)
+                        .disabled(!session.canConfigure)
+                        .accessibilityIdentifier("only-when-called")
+                } header: {
+                    Text("Listening")
+                } footer: {
+                    Text("Ignores everything that doesn’t start with its name, as in “Omni, open YouTube”. In a session you can also say “ignore my voice while you play” or “Omni, listen to me”. Stopping by voice then needs the name too: “Omni, stop”.")
+                }
+
+                Section {
+                    Picker("Pause after", selection: $session.ongoingMinutes) {
+                        ForEach([10, 30, 60, 120], id: \.self) { Text("\($0) minutes") }
+                    }
+                    .accessibilityIdentifier("ongoing-minutes")
+                    Picker("Or when Claude cost", selection: $session.ongoingDollars) {
+                        ForEach([0.5, 1, 2, 5], id: \.self) { Text(Spending.text($0)) }
+                    }
+                    .accessibilityIdentifier("ongoing-dollars")
+                } header: {
+                    Text("Long Tasks")
+                } footer: {
+                    Text("For tasks that go on, such as “play this chess game against the computer”. While it waits, it only asks Claude about once a minute. Only Claude models are counted in dollars.")
+                }
+                .disabled(!session.canConfigure)
+
+                Section {
                     Toggle("Learn about me", isOn: $session.learnsAboutMe)
                         .disabled(!session.canConfigure)
                         .accessibilityIdentifier("learn-about-me")

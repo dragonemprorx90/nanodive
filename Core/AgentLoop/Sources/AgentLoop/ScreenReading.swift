@@ -38,12 +38,12 @@ extension Observation {
         }
     }
 
-    /// Where a tap touches the screen: the centre of a listed element, or the point given. Nil
+    /// Where an action first touches the screen: the centre of a listed element, or the point given. Nil
     /// for other actions and for an element number that is not listed.
     func point(of action: Action) -> (x: Double, y: Double)? {
         switch action {
         case .tap(let index): element(index).map { ($0.centerX, $0.centerY) }
-        case .tapPoint(let x, let y): (x, y)
+        case .tapPoint(let x, let y), .drag(let x, let y, _, _): (x, y)
         default: nil
         }
     }
@@ -75,11 +75,13 @@ extension Observation {
     func problem(with action: Action) -> String? {
         switch action {
         // Without names, nothing could tell a risky button from another.
-        case .tap where unreadable, .tapPoint where unreadable, .type where unreadable, .enter where unreadable:
+        case .tap where unreadable, .tapPoint where unreadable, .type where unreadable, .enter where unreadable, .drag where unreadable:
             "the controls could not be read; look again first"
         case .tap(let index) where element(index) == nil:
             "there is no element \(index) on the screen"
         case .tapPoint(let x, let y) where x < 0 || y < 0 || x > width || y > height:
+            "the point is off the screen"
+        case .drag(let x, let y, let toX, let toY) where min(x, y, toX, toY) < 0 || max(x, toX) > width || max(y, toY) > height:
             "the point is off the screen"
         default:
             nil

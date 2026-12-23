@@ -13,8 +13,8 @@ public enum ActionLine {
     /// Parses one line of model output, or returns nil when the line is not an action.
     ///
     /// Arguments: `tap` takes an element number of at least 1, or two numbers, which make it a
-    /// point tap; `type` requires quoted text; `open`, `confirm`, `say`, `remember`, `forget` and `done` take quoted or
-    /// bare text; `done` and `confirm` may have none; `wait` takes seconds, optionally followed by
+    /// point tap; `type` requires quoted text; `open`, `confirm`, `say`, `remember`, `forget`, `watch` and `done` take quoted or
+    /// bare text; `done`, `watch` and `confirm` may have none; `wait` takes seconds, optionally followed by
     /// "s" or "seconds", and means 1 second when bare.
     public static func parse(_ line: String) -> Action? {
         var text = stripDecorations(Substring(line))
@@ -38,6 +38,8 @@ public enum ActionLine {
         case "say": return textArgument(argument).flatMap { $0.isEmpty ? nil : .say(text: $0) }
         case "remember": return textArgument(argument).flatMap { $0.isEmpty ? nil : .remember(fact: $0) }
         case "forget": return textArgument(argument).flatMap { $0.isEmpty ? nil : .forget(fact: $0) }
+        case "drag": return drag(argument)
+        case "watch": return textArgument(argument).map { .watch(what: $0) }
         case "done": return textArgument(argument).map { .done(summary: $0) }
         default: return nil
         }
@@ -58,6 +60,8 @@ public enum ActionLine {
         case .say(let text): "say \(quote(text))"
         case .remember(let fact): "remember \(quote(fact))"
         case .forget(let fact): "forget \(quote(fact))"
+        case .drag(let x, let y, let toX, let toY): "drag \(number(x)) \(number(y)) \(number(toX)) \(number(toY))"
+        case .watch(let what): what.isEmpty ? "watch" : "watch \(quote(what))"
         case .done(let summary): summary.isEmpty ? "done" : "done \(quote(summary))"
         }
     }
@@ -81,6 +85,15 @@ public enum ActionLine {
         guard let match = argument.wholeMatch(of: pointPattern), isNote(match.3),
               let x = Double(match.1), let y = Double(match.2) else { return nil }
         return (x, y)
+    }
+
+    private static let dragPattern = #/^\[?\s*(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)(?:[\s,)]|->|to|→|\()+(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)\s*[\])]?(.*)$/#
+        .ignoresCase()
+
+    private static func drag(_ argument: Substring) -> Action? {
+        guard let match = argument.wholeMatch(of: dragPattern), isNote(match.5),
+              let x = Double(match.1), let y = Double(match.2), let toX = Double(match.3), let toY = Double(match.4) else { return nil }
+        return .drag(x: x, y: y, toX: toX, toY: toY)
     }
 
     private static func swipe(_ argument: Substring) -> Action? {

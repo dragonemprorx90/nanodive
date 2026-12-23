@@ -82,6 +82,8 @@ extension RunnerClient: PhoneControl {
             _ = try await call("type", ["text": "", "submit": true, "settle": false])
         case .swipe(let direction):
             try await swipe(direction, width: observation.width, height: observation.height)
+        case .drag(let x, let y, let toX, let toY):
+            _ = try await call("drag", ["from_x": .number(x), "from_y": .number(y), "to_x": .number(toX), "to_y": .number(toY), "settle": false])
         case .home:
             _ = try await call("home")
         case .open(let app):
@@ -94,6 +96,8 @@ extension RunnerClient: PhoneControl {
             throw RunnerError.notAPhoneAction("say")
         case .remember, .forget:
             throw RunnerError.notAPhoneAction("memory")
+        case .watch:
+            throw RunnerError.notAPhoneAction("watch")
         case .done:
             throw RunnerError.notAPhoneAction("done")
         }

@@ -27,11 +27,13 @@ public enum ActionPrompt {
         type "<text>"           type into the focused field
         enter                   press the keyboard's Return, Search or Send key
         swipe <up|down|left|right>
+        drag <x> <y> <x> <y>    press at the first point, move to the second, let go; points as in tap_xy
         home                    go to the Home Screen
         open "<app name>"       open an app directly
         wait <seconds>
         confirm "<what>"        announce a risky action before it
         say "<text>"            a short answer for the user
+        watch "<what for>"      the instruction goes on: wait for the screen to change, then look again
         done "<few words>"      the instruction is complete
 
         Rules:
@@ -55,6 +57,16 @@ public enum ActionPrompt {
         and you will be asked again as they say more. Emit only the steps that are already \
         certain whatever they say next, such as opening the app they named, then stop. If \
         nothing is certain yet, reply with just: wait
+        - Some instructions go on until something ends: playing a game, keeping an eye on something, doing \
+        a thing each time it is needed. Do every step that is due now; when it is someone else's turn, or nothing \
+        is due, end with watch, never done. You are asked again when the screen changes. If still nothing is \
+        due, reply with just: watch. Use done only when it has really ended (the game is over) or the user \
+        ends it. Say something only for news the user needs, not for every step.
+        - In a game, first check whose turn it is and which side the user plays, usually the near one. Read the \
+        whole board, choose a good legal move and make it, by dragging the piece or tapping it and then its \
+        target. Check on the next screen that it was made. Touch no resign, draw or new game button unless asked.
+        - A later line of the instruction may be a side question or request: deal with it, then carry on with \
+        the ongoing one, unless it replaces or ends it. Requests to ignore the user's voice are handled for you; just carry on.
         - When the instruction is complete, or your actions will complete it, end with done.
         - Steps already taken were performed on earlier screens. Their numbers refer to those \
         screens, not this one; the name in brackets is what was tapped. For a tap, ok means \

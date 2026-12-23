@@ -40,6 +40,12 @@ enum RiskGate {
                   })
             else { return nil }
             return "Tap \(risky.label.isEmpty ? risky.identifier : risky.label)"
+        case .drag(let x, let y, let toX, let toY):
+            // "Slide to pay" is a drag.
+            let risky = (observation.elements(atX: x, y: y) + observation.elements(atX: toX, y: toY)).first { element in
+                !isNeverRisky(element) && names(of: element).contains { mentions($0, committing) || mentions($0, deleting) }
+            }
+            return risky.map { "Drag on \($0.label.isEmpty ? $0.identifier : $0.label)" }
         case .enter:
             return commitsOnReturn(observation) ? "Send with the Return key" : nil
         default:

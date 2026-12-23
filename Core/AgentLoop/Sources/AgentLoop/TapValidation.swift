@@ -68,6 +68,12 @@ extension Observation {
         guard width == old.width, height == old.height, appBundleID == old.appBundleID,
               keyboardVisible == old.keyboardVisible, let point = old.point(of: action) else { return false }
         let previous = old.elements(atX: point.x, y: point.y)
+        // Where nothing is listed, such as a game board, only the picture tells. A clock ticking elsewhere is no reason to stop.
+        if previous.isEmpty, self.elements(atX: point.x, y: point.y).isEmpty, let before = ScreenPicture(old), let now = ScreenPicture(self) {
+            guard now.matches(before, x: point.x, y: point.y, on: self) else { return false }
+            if case .drag(_, _, let toX, let toY) = action { return now.matches(before, x: toX, y: toY, on: self) }
+            return true
+        }
         let current = elements(atX: point.x, y: point.y)
         guard !previous.isEmpty else { return !elements.isEmpty && old.elements == elements }
         return previous.elementsEqual(current) { $0.sameControl(as: $1) }

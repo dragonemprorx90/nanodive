@@ -15,6 +15,9 @@ public struct CursorMove: Sendable, Equatable {
             to = (element.centerX, element.centerY)
         case .tapPoint(let x, let y):
             to = (x, y)
+        case .drag(let x, let y, let toX, let toY):
+            from = (x, y)
+            to = (toX, toY)
         case .home:
             to = (middle.x, screen.height - 8)
         case .swipe(let direction):

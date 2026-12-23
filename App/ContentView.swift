@@ -318,7 +318,7 @@ struct ModelPickers: View {
         switch session.voiceChoice {
         case .automatic: return "Automatic uses Soniox when a key is available, otherwise Apple Speech."
         case .apple: return "Apple Speech uses on-device recognition when available."
-        case .server: return "Your own server writes down each command after you pause. Needs Tailscale on. Use the Stop button for an immediate stop."
+        case .server: return "Your own server writes down each command after you pause. A link that starts with http:// needs Tailscale on. Use the Stop button for an immediate stop."
         case .soniox: return "Live transcription with your Soniox key."
         case .openRouter(let model):
             return model.isLive

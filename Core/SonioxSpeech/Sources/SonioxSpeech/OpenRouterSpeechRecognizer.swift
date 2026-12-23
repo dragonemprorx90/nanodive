@@ -26,7 +26,7 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
             case .invalidReply: "OpenRouter returned an invalid transcription."
             case .serverRejected(401): "Your voice server refused the key. Paste its link again in Settings."
             case .serverRejected(let code): "Your voice server failed (HTTP \(code))."
-            case .serverUnreachable: "Your voice server didn’t answer. Turn on Tailscale and check the server is on."
+            case .serverUnreachable: "Your voice server didn’t answer. Check your internet and that the server is on. If its link starts with http://, turn on Tailscale."
             case .disconnected: "OpenRouter speech disconnected. Check your connection and model access."
             }
         }

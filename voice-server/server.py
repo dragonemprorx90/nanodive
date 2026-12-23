@@ -83,6 +83,32 @@ class Speech:
         return out.getvalue()
 
 
+class Strangers:
+    """Five wrong keys from one internet address and it is ignored for an hour, even with the right key."""
+
+    def __init__(self):
+        self.lock, self.wrong = threading.Lock(), {}  # address: (tries, time of the last one)
+
+    def admits(self, caller: str, ok: bool, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        with self.lock:
+            tries, last = self.wrong.get(caller, (0, 0.0))
+            if now - last > 3600:
+                tries = 0
+            if tries >= 5:
+                return False
+            if ok:
+                self.wrong.pop(caller, None)
+                return True
+            if len(self.wrong) >= 10_000:
+                self.wrong.clear()
+            self.wrong[caller] = (tries + 1, now)
+            return False
+
+
+STRANGERS = Strangers()
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
 
@@ -98,9 +124,13 @@ class Handler(BaseHTTPRequestHandler):
     def allowed(self) -> bool:
         self.close_connection = True
         ok = hmac.compare_digest(self.headers.get("authorization", "").encode(), f"Bearer {KEY}".encode())
-        if not ok:
-            self.answer(401, {"error": "key"})
-        return ok
+        # Tailscale's proxy sets this itself for callers from the internet; a direct tailnet call has none.
+        caller = self.headers.get("x-forwarded-for")
+        if caller is None:
+            if not ok:
+                self.answer(401, {"error": "key"})
+            return ok
+        return STRANGERS.admits(caller, ok)  # False: hang up without a word
 
     def do_GET(self):
         if self.allowed():

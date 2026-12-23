@@ -73,6 +73,8 @@ final class MicCapture {
             self.engine = engine
             engine.prepare()
             try engine.start()
+            // Echo cancelling may move the sound to the small speaker at the ear.
+            if session.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver }) { try? session.overrideOutputAudioPort(.speaker) }
             route = Self.describe(session.currentRoute)
         } catch {
             stop()

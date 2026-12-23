@@ -9,8 +9,9 @@ struct CommandAudio {
     private var samples = Data()
     private var voicedFrames = 0
     private var quietFrames = 0
-    private var noiseFloor = 60.0
-    private var quietest = Double.infinity
+    /// Loudness of the last two seconds. Their quiet moments are the room, also while someone talks.
+    private var recent = Array(repeating: 40.0, count: 100)
+    private var loudest = 0.0
     /// Set once a recording grew too long; everything up to the next pause is dropped.
     private(set) var discarding = false
 
@@ -29,33 +30,32 @@ struct CommandAudio {
             }
             samples.append(frame)
             pending.removeFirst(Self.frameSize)
-            quietest = min(quietest, energy)
-            if energy > max(160, noiseFloor * 3) {
+            recent = recent.dropFirst() + [energy]
+            let room = recent.sorted()[10]
+            if energy > max(90, room * 2.2) {
                 voicedFrames += 1
+                loudest = max(loudest, energy)
                 quietFrames = 0
             } else if voicedFrames == 0 {
-                noiseFloor += (energy - noiseFloor) * 0.05
-                // Keep 200 ms of leading audio for soft consonants.
-                samples = samples.suffix(Self.frameSize * 10)
-                quietest = .infinity
+                // Keep 400 ms of leading audio for a soft first word.
+                samples = samples.suffix(Self.frameSize * 20)
             } else {
                 quietFrames += 1
-                if quietFrames == 25 {
-                    if voicedFrames >= 5, !discarding { clips.append(wav()) }
+                // 0.8 s: people pause inside a sentence. A single word such as "stop" waits only 0.5 s.
+                if quietFrames == (voicedFrames < 20 ? 25 : 40) {
+                    // A fan that starts is as loud at the end; after speech it gets quieter.
+                    if voicedFrames >= 5, !discarding, energy * 1.5 < loudest { clips.append(wav()) }
+                    loudest = 0
                     samples = Data()
                     discarding = false
-                    quietest = .infinity
                     voicedFrames = 0
                     quietFrames = 0
                 }
             }
             // Never execute an arbitrary fragment of a long or noisy recording.
-            // Steady noise becomes the new floor, so commands are heard above it afterwards.
             if samples.count > 30 * 32_000 {
                 samples = Data()
                 discarding = true
-                noiseFloor = max(60, quietest)
-                quietest = .infinity
                 quietFrames = 0
             }
         }

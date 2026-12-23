@@ -689,7 +689,7 @@ final class SessionController: ObservableObject {
         switch await KeyProvider.voiceServer.check(key: link) {
         case .accepted, .limited: return nil
         case .rejected: return "Your voice server refused the key. Paste its link again in Settings."
-        case .unavailable, .offline: return "Your voice server isn’t answering. Turn on Tailscale and check the server is on."
+        case .unavailable, .offline: return "Your voice server isn’t answering. Check your internet and that the server is on. If its link starts with http://, turn on Tailscale."
         }
     }
 

@@ -67,6 +67,20 @@ enum KeyProvider: String, CaseIterable {
         }
     }
 
+    /// For the user's own server, also names the address that was tested, never the key in its link.
+    func message(for check: Check, key: String) -> String {
+        guard self == .voiceServer, let link = URLComponents(string: key), let host = link.host else { return check.message }
+        let address = (link.scheme ?? "http") + "://" + host + (link.port.map { ":\($0)" } ?? "")
+        let advice = switch check {
+        case .accepted: "Connection successful."
+        case .offline where link.scheme == "http": "Couldn’t connect. An http:// link may need Tailscale on."
+        case .offline: "Couldn’t connect. If you just turned Tailscale on or off, wait a minute and test again."
+        case .unavailable: "The server refused this link. Check the key in it; after 5 wrong tries, wait an hour."
+        case .rejected, .limited: check.message
+        }
+        return advice + "\nTested: " + address
+    }
+
     func result(status: Int, data: Data) -> Check {
         switch status {
         case 401, 403: return .rejected
@@ -93,6 +107,7 @@ enum KeyProvider: String, CaseIterable {
             guard let http = response as? HTTPURLResponse else { return .unavailable }
             return result(status: http.statusCode, data: data)
         } catch {
+            if !Task.isCancelled { Problems.add("\(rawValue) test: \(error.localizedDescription) (\((error as NSError).code))") }
             return .offline
         }
     }

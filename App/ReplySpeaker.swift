@@ -93,7 +93,7 @@ final class ReplySpeaker {
             player.play()
         }
         echo += " " + sentence
-        await player.scheduleBuffer(audio, completionCallbackType: .dataPlayedBack)
+        await player.scheduleBuffer(VoiceServer.louder(audio), completionCallbackType: .dataPlayedBack)
     }
 
     private func resume() {

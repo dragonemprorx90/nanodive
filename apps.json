@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.3.2",
+          "buildVersion": "17",
+          "date": "2026-12-23T02:49:40Z",
+          "localizedDescription": "Louder spoken replies. A pause inside a sentence no longer cuts it in two, and quiet speech is heard better. Saving a key now tests it at once and shows which address was tested. Works with a voice server on the web, without Tailscale.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.3.2/OmniDive.ipa",
+          "size": 5775470,
+          "sha256": "f71bf0ef3d36da13247a467e96f4beea5049147920f911d60e9c27c2525d70b7",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.3.1",
           "buildVersion": "16",
           "date": "2026-12-23T02:23:03Z",

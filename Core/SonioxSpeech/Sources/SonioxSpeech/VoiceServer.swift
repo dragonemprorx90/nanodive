@@ -86,6 +86,15 @@ public struct VoiceServer: Sendable, Equatable {
         return buffer
     }
 
+    /// The iPhone plays quietly while it cancels echo. About 9 dB more, with the peaks rounded off instead of cut.
+    public static func louder(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+        for channel in 0..<Int(buffer.format.channelCount) {
+            guard let samples = buffer.floatChannelData?[channel] else { continue }
+            for index in 0..<Int(buffer.frameLength) { samples[index] = tanh(samples[index] * 3) }
+        }
+        return buffer
+    }
+
     private func request(_ path: String) -> URLRequest {
         var request = URLRequest(url: base.appending(path: path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")

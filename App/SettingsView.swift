@@ -195,7 +195,7 @@ private extension KeyProvider {
         case .claude: "Claude powers actions with your own API credit. Voice input can use Apple Speech for free."
         case .openRouter: "OpenRouter powers actions and can also transcribe your voice."
         case .soniox: "Soniox transcribes as you speak. Without a key, Automatic uses Apple Speech."
-        case .voiceServer: "Paste the server’s link, like http://key@server:8772. Your voice goes only to that server."
+        case .voiceServer: "Paste the server’s link, like https://key@server:8443. Your voice goes only to that server."
         }
     }
 }
@@ -246,6 +246,7 @@ private struct KeyEditor: View {
     @State private var confirmingRemoval = false
     @State private var testing = false
     @State private var result: KeyProvider.Check?
+    @State private var tested = ""
     @State private var storageError: String?
 
     private var editing: Bool { !saved || replacing }
@@ -265,7 +266,7 @@ private struct KeyEditor: View {
                             .onChange(of: draft) { resetFeedback() }
                     }
                     if !draft.isEmpty && input == nil {
-                        Text(provider == .voiceServer ? "Enter the whole link, starting with http://" : "Enter a single key without spaces.").foregroundStyle(.red)
+                        Text(provider == .voiceServer ? "Enter the whole link, starting with https:// or http://" : "Enter a single key without spaces.").foregroundStyle(.red)
                     }
                     Button(replacing ? "Save Replacement" : "Save Key", action: save)
                         .disabled(input == nil || result == .rejected)
@@ -297,7 +298,7 @@ private struct KeyEditor: View {
                     testing = true
                 } label: {
                     HStack {
-                        Label("Test Connection", systemImage: "network")
+                        Label(editing && saved ? "Test New Key" : "Test Connection", systemImage: "network")
                         Spacer()
                         if testing { ProgressView() }
                     }
@@ -305,7 +306,7 @@ private struct KeyEditor: View {
                 .disabled(editing && input == nil)
                 .accessibilityIdentifier("test-key")
                 if let result {
-                    Label(result.message, systemImage: result == .accepted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    Label(provider.message(for: result, key: tested), systemImage: result == .accepted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(result == .accepted ? Color.green : Color.orange)
                         .font(.subheadline)
                 }
@@ -334,6 +335,7 @@ private struct KeyEditor: View {
                 testing = false
                 return
             }
+            tested = key
             let check = await provider.check(key: key)
             guard !Task.isCancelled else { return }
             result = check
@@ -369,6 +371,7 @@ private struct KeyEditor: View {
         }
         saved = true
         finishEditing()
+        testing = true  // Saving shows at once whether the saved key works.
         // Automatic only knows OpenRouter's models, so a Claude key on its own needs a Claude model chosen.
         if provider == .claude, session.actionChoice == .automatic, SecretStore.get(.openrouter) == nil {
             session.actionChoice = .model(ClaudeModel.opus.catalogID)

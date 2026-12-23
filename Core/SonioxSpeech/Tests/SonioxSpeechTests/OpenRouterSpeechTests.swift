@@ -8,6 +8,13 @@ final class OpenRouterSpeechTests: XCTestCase {
     private let silence = Data(repeating: 0, count: 16_000)
     private let speech = audio(6_400)
 
+    func testAPauseInsideASentenceDoesNotCutIt() {
+        var recorder = CommandAudio()
+        XCTAssertEqual(recorder.append(silence + speech + speech + silence + speech + silence + silence).count, 1)
+        // One short word is not kept waiting.
+        XCTAssertEqual(recorder.append(speech + silence).count, 1)
+    }
+
     func testClipBoundariesAndWAVAcrossOddSizedBuffers() throws {
         var recorder = CommandAudio()
         let input = silence + speech + silence + speech + silence
@@ -22,7 +29,7 @@ final class OpenRouterSpeechTests: XCTestCase {
         XCTAssertEqual(Array(clip[20..<28]), [1, 0, 1, 0, 128, 62, 0, 0])
         XCTAssertEqual(Array(clip[34..<36]), [16, 0])
         XCTAssertEqual(String(decoding: clip[36..<40], as: UTF8.self), "data")
-        XCTAssertEqual(clip.dropFirst(44), silence.prefix(6400) + speech + silence)
+        XCTAssertEqual(clip.dropFirst(44), silence.prefix(12_800) + speech + silence)
         XCTAssertEqual(clips.last?.dropFirst(44), speech + silence)
     }
 
@@ -36,7 +43,7 @@ final class OpenRouterSpeechTests: XCTestCase {
         var recorder = CommandAudio()
         let long = (0..<170).reduce(into: Data()) { all, _ in all += speech.prefix(5_120) + silence.prefix(1_280) }
         XCTAssertGreaterThan(long.count, 32_000 * 30)
-        XCTAssertTrue(recorder.append(long + speech + silence).isEmpty)
+        XCTAssertTrue(recorder.append(long + speech + silence + silence).isEmpty)
         XCTAssertEqual(recorder.append(speech + silence).count, 1)
         // A loud fan: too loud to hear a pause in at first, then only the background.
         let fan = Data((0..<32_000 * 31 / 2).flatMap { [UInt8(0x90), $0 % 2 == 0 ? 0x01 : 0xFE] })
@@ -50,7 +57,7 @@ final class OpenRouterSpeechTests: XCTestCase {
         let recorder = EventRecorder(recognizer.events)
         try await recognizer.start(sampleRate: 16_000)
         for _ in 0..<170 { recognizer.append(pcm16: speech.prefix(5_120) + silence.prefix(1_280)) }
-        recognizer.append(pcm16: silence)
+        recognizer.append(pcm16: silence + silence)
         recognizer.append(pcm16: speech + silence)
         try await eventually { recorder.utterances == ["Go home"] }
         XCTAssertEqual(recorder.events.filter { $0 == .tooLong }.count, 1)

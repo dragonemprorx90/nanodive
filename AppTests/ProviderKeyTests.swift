@@ -48,4 +48,11 @@ final class ProviderKeyTests: XCTestCase {
             }
         }
     }
+
+    func testAServerTestNamesTheAddressButNeverTheKey() {
+        let message = KeyProvider.voiceServer.message(for: .offline, key: "https://SECRET@home.example:8443")
+        XCTAssertTrue(message.hasSuffix("Tested: https://home.example:8443"), message)
+        XCTAssertFalse(message.contains("SECRET"))
+        XCTAssertEqual(KeyProvider.claude.message(for: .offline, key: "SECRET"), KeyProvider.Check.offline.message)
+    }
 }

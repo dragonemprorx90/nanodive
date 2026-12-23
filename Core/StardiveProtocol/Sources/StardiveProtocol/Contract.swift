@@ -52,6 +52,8 @@ public struct Observation: Sendable, Equatable {
     public var height: Double
     /// Visible elements, numbered from 1 in list order.
     public var elements: [ScreenElement]
+    /// The phone could not list its elements this time: `elements` is empty, whatever the image shows.
+    public var unreadable = false
     /// Bundle identifier of the app in front; empty when unknown.
     public var appBundleID: String
     public var keyboardVisible: Bool

@@ -5,12 +5,25 @@ extension RunnerClient: PhoneControl {
     /// Reads the screen: the visible element tree (`page_source{visible_only: true}`) and, when
     /// `includeImage` is true, a JPEG at one pixel per point fetched at the same time. Elements are
     /// chosen, labelled and numbered as `ElementList` describes. `capturedAt` is when the requests
-    /// were sent.
+    /// were sent. When the runner refuses the tree twice, the look is `unreadable` and has only the image.
     public func observe(includeImage: Bool) async throws -> Observation {
         let sentAt = Date()
         async let page = call("page_source", ["visible_only": true])
         let image = includeImage ? try await screenshot() : nil
-        var tree = try await page
+        var tree: [String: JSONValue]
+        do {
+            do { tree = try await page } catch RunnerError.rpc {
+                // An app that is just opening, or moves all the time, can refuse to be read.
+                try await Task.sleep(for: .milliseconds(400))
+                tree = try await call("page_source", ["visible_only": true])
+            }
+        } catch RunnerError.rpc {
+            // Enough to answer a question. The next look tries again.
+            let screen = try await screen(root: nil)
+            var look = Observation(jpeg: image?.jpeg, width: screen.width, height: screen.height, elements: [], capturedAt: sentAt)
+            look.unreadable = true
+            return look
+        }
         // After a long feed, iCTRL can suppress the whole tree for a minute, even
         // after navigating away. A cap above 200 opts out; bound depth instead.
         if tree["tree_growth"]?.boolValue == true, tree["source"]?.stringValue == "",

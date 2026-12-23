@@ -60,6 +60,13 @@ final class LongMemoryTests: XCTestCase {
         XCTAssertEqual(memory.facts, ["Likes tea"])
     }
 
+    func testNothingIsTouchedOnAScreenThatCouldNotBeRead() {
+        var look = Observation(jpeg: Data(), width: 414, height: 896, elements: [])
+        look.unreadable = true
+        for action: Action in [.tap(element: 1), .tapPoint(x: 10, y: 10), .type(text: "a"), .enter] { XCTAssertNotNil(look.problem(with: action)) }
+        for action: Action in [.home, .open(app: "Maps"), .wait(seconds: 1)] { XCTAssertNil(look.problem(with: action)) }
+    }
+
     func testTheLoopLearnsAndTellsTheModelNextTime() async {
         let h = Harness()
         h.model.reply(.remember(fact: "Prefers Waze"), .done(summary: "Noted"))

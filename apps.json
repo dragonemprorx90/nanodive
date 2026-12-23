@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.3.1",
+          "buildVersion": "16",
+          "date": "2026-12-23T02:23:03Z",
+          "localizedDescription": "Answers questions even when the phone can’t read the screen for a moment, instead of stopping with a runner error.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.3.1/OmniDive.ipa",
+          "size": 5771998,
+          "sha256": "1ac53205acfa0f4f92b1ab623fddcb928f3a3ee4767e2fa1312ad7d81ef80380",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.3.0",
           "buildVersion": "15",
           "date": "2026-12-23T02:07:00Z",

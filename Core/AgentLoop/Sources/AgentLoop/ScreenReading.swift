@@ -74,6 +74,9 @@ extension Observation {
     /// Why `action` cannot be performed on this screen, or nil when it can be attempted.
     func problem(with action: Action) -> String? {
         switch action {
+        // Without names, nothing could tell a risky button from another.
+        case .tap where unreadable, .tapPoint where unreadable, .type where unreadable, .enter where unreadable:
+            "the controls could not be read; look again first"
         case .tap(let index) where element(index) == nil:
             "there is no element \(index) on the screen"
         case .tapPoint(let x, let y) where x < 0 || y < 0 || x > width || y > height:

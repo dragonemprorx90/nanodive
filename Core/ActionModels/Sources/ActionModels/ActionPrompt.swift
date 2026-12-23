@@ -139,7 +139,12 @@ public enum ActionPrompt {
                 + "\"what is this?\" or \"what does it say?\" is about that picture, not the screen: answer with say, then done, "
                 + "and touch nothing. Use the phone only when asked to, for example to search for what the camera shows."
         }
-        text += observation.elements.isEmpty ? "\nElements: none" : "\nElements:"
+        if observation.unreadable {
+            text += "\nElements: could not be read this time. If the instruction needs no touch, such as a question, answer it now. "
+                + "Otherwise reply with just: wait 1"
+        } else {
+            text += observation.elements.isEmpty ? "\nElements: none" : "\nElements:"
+        }
         for element in observation.elements {
             let center = coordinates.fromScreen(x: element.centerX, y: element.centerY, width: observation.width, height: observation.height)
             text += "\n\(element.index) \(element.kind)\(quotedName(of: element)) at \(integer(center.x)),\(integer(center.y))"

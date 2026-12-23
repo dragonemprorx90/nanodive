@@ -163,6 +163,22 @@ final class FakeRunnerTests: XCTestCase {
         XCTAssertLessThanOrEqual(runner.calls.last?.params["max_depth"]?.doubleValue ?? 100, 20)
     }
 
+    func testAScreenThatCannotBeReadIsTriedTwiceAndThenShownAsAPicture() async throws {
+        let runner = try await FakeRunner { call in
+            switch call.method {
+            case "page_source": .rpcError(code: -32000, message: "Could not snapshot the accessibility tree.")
+            case "screenshot": .result(["data": .string(Data([1, 2]).base64EncodedString()), "point_width": 414, "point_height": 896])
+            default: .result(["point_width": 414, "point_height": 896])
+            }
+        }
+        defer { runner.stop() }
+        let seen = try await runner.client().observe(includeImage: true)
+        XCTAssertTrue(seen.unreadable)
+        XCTAssertEqual(seen.jpeg, Data([1, 2]))
+        XCTAssertEqual([seen.width, seen.height], [414, 896])
+        XCTAssertEqual(runner.calls.filter { $0.method == "page_source" }.count, 2)
+    }
+
     func testLongFeedRecoveryRejectsAChangedApp() async throws {
         let runner = try await FakeRunner { call in
             if call.params["max_depth"] == nil {

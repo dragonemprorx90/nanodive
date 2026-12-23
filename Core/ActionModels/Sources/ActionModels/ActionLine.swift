@@ -27,6 +27,7 @@ public enum ActionLine {
 
         switch keyword.lowercased() {
         case "tap": return tap(argument)
+        case "hold": if case .tap(let element)? = tap(argument) { return .hold(element: element) } else { return nil }
         case "tap_xy", "tap-xy", "tapxy": return point(argument).map { .tapPoint(x: $0.x, y: $0.y) }
         case "type": return quoted(argument).map { .type(text: $0) }
         case "enter": return isNote(argument) ? .enter : nil
@@ -49,6 +50,7 @@ public enum ActionLine {
     public static func format(_ action: Action) -> String {
         switch action {
         case .tap(let element): "tap \(element)"
+        case .hold(let element): "hold \(element)"
         case .tapPoint(let x, let y): "tap_xy \(number(x)) \(number(y))"
         case .type(let text): "type \(quote(text))"
         case .enter: "enter"

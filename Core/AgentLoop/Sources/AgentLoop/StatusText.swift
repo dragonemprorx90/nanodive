@@ -37,11 +37,12 @@ extension Action {
     var statusLabel: String {
         switch self {
         case .tap, .tapPoint: "Tapping"
+        case .hold: "Holding"
         case .type: "Typing"
         case .enter: "Entering"
         case .swipe: "Scrolling"
         case .home: "Going Home"
-        case .open(let app): "Opening \(app)"
+        case .open(let app): "Opening \(link.map { $0.host() ?? $0.scheme ?? "a link" } ?? app)"
         case .wait: "Waiting"
         case .confirm: "Confirming"
         case .say: "Answering"

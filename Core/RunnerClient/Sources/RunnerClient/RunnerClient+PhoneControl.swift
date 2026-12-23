@@ -75,6 +75,10 @@ extension RunnerClient: PhoneControl {
         switch action {
         case .tap, .tapPoint:
             try await tap([try point(of: action, in: observation)], width: observation.width)
+        case .hold:
+            let point = try point(of: action, in: observation)
+            try await uncover(point.y, width: observation.width)
+            _ = try await call("long_press", ["x": .number(point.x), "y": .number(point.y), "duration": 1])
         case .type(let text):
             // The optional append warning needs a full accessibility query that can hang the composer.
             _ = try await call("type", ["text": .string(text), "check_existing": false, "settle": false])
@@ -87,8 +91,10 @@ extension RunnerClient: PhoneControl {
             _ = try await call("drag", ["from_x": .number(x), "from_y": .number(y), "to_x": .number(toX), "to_y": .number(toY), "settle": false])
         case .home:
             _ = try await call("home")
+        case .open(let app) where action.link != nil:
+            try await open(action.link!, name: app)
         case .open(let app):
-            try await launch(bundleID(forApp: app) ?? app)
+            try await launch(bundleID(forApp: app) ?? app, name: app)
         case .wait(let seconds):
             try await Task.sleep(nanoseconds: Self.nanoseconds(waiting: seconds))
         case .confirm:
@@ -130,7 +136,7 @@ extension RunnerClient: PhoneControl {
     /// Where a tap lands: the centre of the element's listed (on-screen) frame, or the point given.
     private func point(of action: Action, in observation: Observation) throws -> (x: Double, y: Double) {
         switch action {
-        case .tap(let index):
+        case .tap(let index), .hold(let index):
             guard let element = observation.element(index) else {
                 throw RunnerError.unknownElement(index, listed: observation.elements.count)
             }
@@ -191,14 +197,26 @@ extension RunnerClient: PhoneControl {
 
     /// Opens the app. The runner reports a refused open as a wrong or missing bundle id, which is
     /// also what it says on a locked phone; so after a refusal this asks `is_locked`, and throws
-    /// `phoneLocked` when it is. Any other failure, or a failed check, is passed on as it came.
-    private func launch(_ bundleID: String) async throws {
+    /// `phoneLocked` when it is and `AppNotOpened` when not. Any other failure is passed on as it came.
+    private func launch(_ bundleID: String, name: String) async throws {
         do {
             _ = try await call("launch_app", ["bundle_id": .string(bundleID)])
         } catch let refusal as RunnerError {
-            guard case .rpc = refusal else { throw refusal }
-            guard (try? await call("is_locked"))?["locked"]?.boolValue == true else { throw refusal }
+            guard case .rpc(_, let message) = refusal else { throw refusal }
+            guard (try? await call("is_locked"))?["locked"]?.boolValue == true else {
+                throw message.hasPrefix("Could not open") ? AppNotOpened(app: name) : refusal
+            }
             throw RunnerError.phoneLocked
+        }
+    }
+
+    private func open(_ link: URL, name: String) async throws {
+        // These install software or read files rather than show a page.
+        guard !["itms-services", "javascript", "data", "file"].contains(link.scheme?.lowercased()) else { throw AppNotOpened(app: name) }
+        do {
+            _ = try await call("open_url", ["url": .string(link.absoluteString)])
+        } catch RunnerError.rpc(_, let message) where message.hasPrefix("Could not open") {
+            throw AppNotOpened(app: name)
         }
     }
 

@@ -146,6 +146,8 @@ final class FakePhone: PhoneControl, @unchecked Sendable {
     private var requestsInFlight = 0
     private var mostRequestsInFlight = 0
 
+    /// Apps that can't be opened. Set before the loop starts.
+    var missingApps: Set<String> = []
     /// Actions whose `perform` was entered, in order.
     let started = Log<Action>()
     /// Actions whose `perform` returned normally, in order.
@@ -251,6 +253,7 @@ final class FakePhone: PhoneControl, @unchecked Sendable {
             throw CancellationError()
         }
         if let failure { throw FakeFailure(failure) }
+        if case .open(let app) = action, missingApps.contains(app) { throw AppNotOpened(app: app) }
         let (clock, seconds) = lock.withLock { (self.clock, performSeconds) }
         clock?.advance(by: seconds)
         performed.append(action)

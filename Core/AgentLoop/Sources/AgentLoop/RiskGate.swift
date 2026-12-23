@@ -31,7 +31,7 @@ enum RiskGate {
     /// What is about to happen, when `action` needs a countdown; nil when it does not.
     static func risk(of action: Action, in observation: Observation) -> String? {
         switch action {
-        case .tap, .tapPoint:
+        case .tap, .tapPoint, .hold:
             guard let target = observation.target(of: action), !isNeverRisky(target),
                   let point = observation.point(of: action),
                   let risky = observation.elements(atX: point.x, y: point.y).first(where: { element in
@@ -48,10 +48,20 @@ enum RiskGate {
             return risky.map { "Drag on \($0.label.isEmpty ? $0.identifier : $0.label)" }
         case .enter:
             return commitsOnReturn(observation) ? "Send with the Return key" : nil
+        case .open:
+            guard let link = action.link, let scheme = link.scheme?.lowercased() else { return nil }
+            // A link can act at once: place a call, run a shortcut, pay. These only show something.
+            let runs = scheme == "shortcuts" && link.absoluteString.lowercased().contains("run-shortcut")
+            return harmless.contains(scheme) && !runs ? nil : "Open \(link.absoluteString.removingPercentEncoding ?? link.absoluteString)"
         default:
             return nil
         }
     }
+
+    private static let harmless: Set<String> = [
+        "http", "https", "maps", "mailto", "sms", "calshow", "music", "podcasts", "photos-redirect", "shortcuts", "shareddocuments",
+        "youtube", "spotify", "whatsapp", "instagram", "twitter", "waze", "comgooglemaps", "itms-apps", "x-web-search",
+    ]
 
     static let longestControlName = 6
 

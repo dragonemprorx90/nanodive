@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.7",
+          "buildVersion": "25",
+          "date": "2026-12-23T09:15:49Z",
+          "localizedDescription": "Musa now knows its way around the iPhone: Google and other links open directly, long press works, and it knows Shortcuts, Settings, Control Center, ChatGPT and Claude. A missing app no longer stops the task. Choose the voice for spoken replies.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.7/OmniDive.ipa",
+          "size": 5846259,
+          "sha256": "859e41e78d1adb7f8ee2c37bc7f133d67a334db66d73fdf1ec421f1d82a16f8e",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.6",
           "buildVersion": "24",
           "date": "2026-12-23T08:20:14Z",

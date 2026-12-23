@@ -4,10 +4,33 @@ import SonioxSpeech
 /// The iPhone's own voice, for when the user's voice server can't speak. It gives audio rather than
 /// playing it, so it goes through the same player, echo cancelling and interruption as the server's.
 enum SystemVoice {
+    static let setting = "systemVoice"
+
+    /// The English voices on this iPhone, the best ones first, without the joke ones.
+    static func voices() -> [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) }
+            .sorted { ($1.quality.rawValue, $0.name, $0.language) < ($0.quality.rawValue, $1.name, $1.language) }
+    }
+
+    static func title(_ voice: AVSpeechSynthesisVoice) -> String {
+        let country = voice.language.split(separator: "-").last.flatMap { Locale.current.localizedString(forRegionCode: String($0)) } ?? voice.language
+        return "\(voice.name) (\(country))"
+    }
+
+    static func utterance(_ text: String) -> AVSpeechUtterance {
+        let utterance = AVSpeechUtterance(string: text)
+        if let chosen = UserDefaults.standard.string(forKey: setting).flatMap(AVSpeechSynthesisVoice.init(identifier:)) {
+            utterance.voice = chosen
+        } else {
+            utterance.voice = AVSpeechSynthesisVoice(language: "en-GB")
+            utterance.pitchMultiplier = 0.8
+        }
+        return utterance
+    }
+
     static func speech(_ sentence: String) async throws -> AVAudioPCMBuffer {
-        let utterance = AVSpeechUtterance(string: sentence)
-        utterance.voice = AVSpeechSynthesisVoice(language: "en-GB")
-        utterance.pitchMultiplier = 0.8
+        let utterance = utterance(sentence)
         let synthesizer = AVSpeechSynthesizer()
         let (chunks, output) = AsyncStream.makeStream(of: (samples: [Float], rate: Double).self)
         synthesizer.write(utterance) { buffer in

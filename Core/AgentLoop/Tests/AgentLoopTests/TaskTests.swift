@@ -284,6 +284,24 @@ final class TaskTests: XCTestCase {
         XCTAssertEqual(h.statusLines.suffix(2), ["done Done|Pressed 7", "listening Listening"])
     }
 
+    func testAnAppThatIsMissingIsReportedToTheModelOnce() async {
+        let h = Harness()
+        h.phone.missingApps = ["Google"]
+        h.model.reply(.open(app: "Google"))
+        h.model.reply(.open(app: "Safari"), .done(summary: "Searched"))
+        await h.say("google it")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values, [.open(app: "Safari")])
+        XCTAssertEqual(h.model.requests.values.last?.history.map(\.outcome), ["failed: Google isn\u{2019}t on this iPhone, or can\u{2019}t be opened."])
+        XCTAssertEqual(h.statusLines.suffix(2), ["done Done|Searched", "listening Listening"])
+
+        h.model.reply(.open(app: "Google"))
+        h.model.reply(.open(app: "Google"))
+        await h.say("open the Google app")
+        await h.backToListening(2)
+        XCTAssertEqual(h.statusLines.suffix(2), ["error Phone Error|Google isn\u{2019}t on this iPhone, or can\u{2019}t be opened.", "listening Listening"])
+    }
+
     func testAFailedLookEndsTheTaskBeforeTheModelIsAsked() async {
         let h = Harness()
         h.phone.failNextObserve("The runner is not reachable")

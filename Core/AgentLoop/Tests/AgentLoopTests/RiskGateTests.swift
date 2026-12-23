@@ -17,6 +17,15 @@ final class RiskGateTests: XCTestCase {
         }
     }
 
+    func testLinksThatActAtOnceAreRisky() {
+        for link in ["tel:0501234567", "facetime:0501234567", "shortcuts://run-shortcut?name=Home", "bank://pay?to=x"] {
+            XCTAssertEqual(RiskGate.risk(of: .open(app: link), in: Screens.compose), "Open \(link)")
+        }
+        for fine in ["https://www.google.com/search?q=cats", "shortcuts://gallery", "Safari", "Re:Zero"] {
+            XCTAssertNil(RiskGate.risk(of: .open(app: fine), in: Screens.compose), fine)
+        }
+    }
+
     func testArabicControlsAreJudgedLikeEnglishOnes() {
         for label in ["إرسال", "ارسال", "الدفع", "ادفع الآن", "تأكيد الشراء", "حَذف", "إزالة", "نشر", "إتمام الطلب", "ردّ"] {
             XCTAssertEqual(risk(ofTapping: "Button", label), "Tap \(label)", label)

@@ -1,5 +1,6 @@
 // Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import ActionModels
+import AVFoundation
 import SwiftUI
 
 struct SettingsView: View {
@@ -71,6 +72,10 @@ struct SettingsView: View {
                         Toggle("Use my server’s voice", isOn: $session.speaksWithServer)
                             .disabled(!session.canConfigure)
                             .accessibilityIdentifier("server-voice")
+                    }
+                    if session.speaksReplies, !session.speaksWithServer || SecretStore.get(.voiceServer) == nil {
+                        SystemVoicePicker()
+                            .disabled(!session.canConfigure)
                     }
                 } header: {
                     Text("Voice Replies")
@@ -413,5 +418,26 @@ private struct KeyEditor: View {
     private func resetFeedback() {
         result = nil
         storageError = nil
+    }
+}
+
+/// Picks who speaks the replies, and lets them say a sentence.
+private struct SystemVoicePicker: View {
+    @AppStorage(SystemVoice.setting) private var chosen = ""
+    @State private var voices: [AVSpeechSynthesisVoice] = []
+    @State private var synthesizer = AVSpeechSynthesizer()
+
+    var body: some View {
+        Picker("Voice", selection: $chosen) {
+            Text("Standard").tag("")
+            ForEach(voices, id: \.identifier) { Text(SystemVoice.title($0)).tag($0.identifier) }
+        }
+        .pickerStyle(.navigationLink)
+        .accessibilityIdentifier("system-voice")
+        .onAppear { voices = SystemVoice.voices() }
+        .onChange(of: chosen) {
+            synthesizer.stopSpeaking(at: .immediate)
+            synthesizer.speak(SystemVoice.utterance("Hi, I’m Musa. This is how I sound."))
+        }
     }
 }

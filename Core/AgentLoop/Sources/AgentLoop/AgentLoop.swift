@@ -708,7 +708,10 @@ public actor AgentLoop {
                         trustAfter = trustAfter.after(next, decidedFrom: observation)
                     }
                     var aimed = action.isTap
-                    if case .drag = action { aimed = true }
+                    switch action {
+                    case .drag, .hold: aimed = true
+                    default: break
+                    }
                     if aimed, clock.now().timeIntervalSince(observation.capturedAt) >= Self.tapFreshness {
                         // A picture is needed only where no control is listed.
                         let unlisted = together.contains { step in
@@ -726,7 +729,12 @@ public actor AgentLoop {
                         }
                     }
                     emit(.acting(action, detail: heard(in: turn)))
-                    try await perform(together, decidedFrom: observation, turn: &turn)
+                    do {
+                        try await perform(together, decidedFrom: observation, turn: &turn)
+                    } catch is AppNotOpened {
+                        // The model sees that it failed and can take another way.
+                        return .lookAgain(afterTouching: touchedPhone)
+                    }
                     expectsEditor = together.last.flatMap { observation.target(of: $0)?.editorKind } != nil
                     if trustAfter != .asObserved { turn.unconfirmedEditor = nil }
                     touchedPhone = true
@@ -839,12 +847,13 @@ public actor AgentLoop {
     /// at the name the transcript ends in, which the next word may change.
     private func needsRestOfSentence(_ action: Action, on observation: Observation, heard: String) -> Bool {
         switch action {
-        case .done, .say, .remember, .forget, .confirm, .watch, .type, .enter, .drag:
+        case .done, .say, .remember, .forget, .confirm, .watch, .type, .enter, .drag, .hold:
             return true
         case .wait, .swipe, .home:
             return false
         case .open(let app):
-            return Transcript.endsInside(heard, name: app)
+            // A link is often a search, and the rest of the question is still coming.
+            return action.link != nil || Transcript.endsInside(heard, name: app)
         case .tap, .tapPoint:
             // In X, "create a new…" can still mean a post or a message.
             if PostComposer.isX(observation) { return true }
@@ -901,13 +910,15 @@ public actor AgentLoop {
                 throw CancellationError()
             }
             let failure = TaskFailure.phone(TaskFailure.describe(error))
+            let triedBefore = assignment?.history.contains { $0.action == actions[0] && $0.outcome.hasPrefix("failed") } == true
             for action in actions {
                 record(CompletedStep(action: action, target: target(action), outcome: "failed: \(failure.detail)"), for: turn.assignmentID)
             }
+            if error is AppNotOpened, !triedBefore { throw error }
             throw failure
         }
         unsettledSince = clock.now()
-        if case .open? = actions.last { lastTouchDrewItsScreen = true } else { lastTouchDrewItsScreen = false }
+        if case .open? = actions.last, actions.last?.link == nil { lastTouchDrewItsScreen = true } else { lastTouchDrewItsScreen = false }
         for action in actions { record(CompletedStep(action: action, target: target(action)), for: turn.assignmentID) }
         turn.metrics.actions += actions.count
         if turn.firstPerformedAt == nil { turn.firstPerformedAt = clock.now() }

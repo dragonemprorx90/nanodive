@@ -50,7 +50,7 @@ enum ScreenTrust: Equatable {
             return self
         case .type:
             return .focusOnly
-        case .enter, .swipe, .drag, .home, .open:
+        case .enter, .swipe, .drag, .home, .open, .hold:
             return .unknown
         case .tap(let index):
             guard let element = observation.element(index) else { return .unknown }

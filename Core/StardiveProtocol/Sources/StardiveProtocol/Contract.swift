@@ -86,12 +86,13 @@ public enum SwipeDirection: String, Sendable, Codable, CaseIterable {
 /// documents in its prompt, is:
 ///
 ///     tap <number>              a listed element
+///     hold <number>             a long press on a listed element
 ///     tap_xy <x> <y>            a point, in points, when no listed element fits
 ///     type "<text>"             into the focused field
 ///     enter                     the keyboard's Return, Search or Send key
 ///     swipe <up|down|left|right>
 ///     home
-///     open "<app name>"
+///     open "<app name or link>"
 ///     wait <seconds>
 ///     confirm "<what>"          the next action is risky; the loop counts down first
 ///     say "<text>"              a short answer for the user
@@ -102,6 +103,7 @@ public enum SwipeDirection: String, Sendable, Codable, CaseIterable {
 ///     done "<few words>"        the instruction is complete
 public enum Action: Sendable, Equatable {
     case tap(element: Int)
+    case hold(element: Int)
     case tapPoint(x: Double, y: Double)
     case type(text: String)
     case enter
@@ -125,6 +127,13 @@ public enum Action: Sendable, Equatable {
         }
     }
 
+    /// The link an `open` goes to, when it names one instead of an app.
+    public var link: URL? {
+        guard case .open(let text) = self else { return nil }
+        let isLink = text.contains("://") || ["tel:", "mailto:", "sms:", "facetime:"].contains { text.lowercased().hasPrefix($0) }
+        return isLink ? URL(string: text) : nil
+    }
+
     /// Whether this is a tap on an element or at a point.
     public var isTap: Bool {
         switch self {
@@ -132,6 +141,13 @@ public enum Action: Sendable, Equatable {
         default: false
         }
     }
+}
+
+/// The phone would not open an app, most often because it isn't installed. The task can go on another way.
+public struct AppNotOpened: LocalizedError, Equatable {
+    public var app: String
+    public init(app: String) { self.app = app }
+    public var errorDescription: String? { "\(app) isn\u{2019}t on this iPhone, or can\u{2019}t be opened." }
 }
 
 /// The phone's eyes and hands.

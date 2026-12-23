@@ -11,6 +11,8 @@ final class ActionLineTests: XCTestCase {
             (#"type "hello world""#, .type(text: "hello world")),
             ("enter", .enter),
             ("swipe up", .swipe(.up)),
+            ("hold 12", .hold(element: 12)), ("Hold #3 (the message)", .hold(element: 3)),
+            ("open \"https://www.google.com/search?q=3d%20printer\"", .open(app: "https://www.google.com/search?q=3d%20printer")),
             ("drag 26 572 26 468", .drag(x: 26, y: 572, toX: 26, toY: 468)),
             ("drag 26, 572 -> 26, 468", .drag(x: 26, y: 572, toX: 26, toY: 468)),
             ("drag (26, 572) to (26, 468)", .drag(x: 26, y: 572, toX: 26, toY: 468)),

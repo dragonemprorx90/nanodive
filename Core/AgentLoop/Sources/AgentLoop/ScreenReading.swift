@@ -32,7 +32,7 @@ extension Observation {
     /// The element a tap acts on; nil for other actions and for taps that hit nothing listed.
     func target(of action: Action) -> ScreenElement? {
         switch action {
-        case .tap(let index): element(index)
+        case .tap(let index), .hold(let index): element(index)
         case .tapPoint(let x, let y): element(atX: x, y: y)
         default: nil
         }
@@ -42,7 +42,7 @@ extension Observation {
     /// for other actions and for an element number that is not listed.
     func point(of action: Action) -> (x: Double, y: Double)? {
         switch action {
-        case .tap(let index): element(index).map { ($0.centerX, $0.centerY) }
+        case .tap(let index), .hold(let index): element(index).map { ($0.centerX, $0.centerY) }
         case .tapPoint(let x, let y), .drag(let x, let y, _, _): (x, y)
         default: nil
         }
@@ -75,9 +75,9 @@ extension Observation {
     func problem(with action: Action) -> String? {
         switch action {
         // Without names, nothing could tell a risky button from another.
-        case .tap where unreadable, .tapPoint where unreadable, .type where unreadable, .enter where unreadable, .drag where unreadable:
+        case .tap where unreadable, .hold where unreadable, .tapPoint where unreadable, .type where unreadable, .enter where unreadable, .drag where unreadable:
             "the controls could not be read; look again first"
-        case .tap(let index) where element(index) == nil:
+        case .tap(let index) where element(index) == nil, .hold(let index) where element(index) == nil:
             "there is no element \(index) on the screen"
         case .tapPoint(let x, let y) where x < 0 || y < 0 || x > width || y > height:
             "the point is off the screen"

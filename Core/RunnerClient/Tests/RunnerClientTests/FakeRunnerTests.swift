@@ -136,14 +136,33 @@ final class FakeRunnerTests: XCTestCase {
         XCTAssertEqual(runner.calls.map(\.method), ["resolve_app", "launch_app", "is_locked"])
     }
 
-    func testAFailedLaunchOnAnUnlockedPhoneCarriesTheRunnersMessage() async throws {
+    func testAFailedLaunchOnAnUnlockedPhoneNamesTheApp() async throws {
         for lockCheck in [FakeRunner.Answer.result(["locked": false]), .rpcError(code: -32601, message: "Method not found")] {
             let runner = try await refusingLaunch(lockCheck: lockCheck)
             defer { runner.stop() }
-            await assertThrows(RunnerError.rpc(code: -32000, message: "Could not open 'com.apple.calculator'")) {
+            await assertThrows(AppNotOpened(app: "Calculator")) {
                 try await runner.client().perform(.open(app: "Calculator"), decidedFrom: self.calculator)
             }
         }
+    }
+
+    func testLinksAndLongPressesGoToTheirOwnMethods() async throws {
+        let runner = try await FakeRunner { call in
+            call.params["url"]?.stringValue == "nope://x" ? .rpcError(code: -32000, message: "Could not open 'nope://x'.") : .result([:])
+        }
+        defer { runner.stop() }
+        let client = runner.client()
+        try await client.perform(.open(app: "https://www.google.com/search?q=قطط"), decidedFrom: calculator)
+        XCTAssertEqual(runner.calls.last?.method, "open_url")
+        XCTAssertEqual(runner.calls.last?.params["url"]?.stringValue, "https://www.google.com/search?q=%D9%82%D8%B7%D8%B7")
+        try await client.perform(.hold(element: calculator.elements[0].index), decidedFrom: calculator)
+        XCTAssertEqual(runner.calls.last?.method, "long_press")
+        await assertThrows(AppNotOpened(app: "nope://x")) { try await client.perform(.open(app: "nope://x"), decidedFrom: self.calculator) }
+        let before = runner.calls.count
+        await assertThrows(AppNotOpened(app: "itms-services://?action=download")) {
+            try await client.perform(.open(app: "itms-services://?action=download"), decidedFrom: self.calculator)
+        }
+        XCTAssertEqual(runner.calls.count, before)
     }
 
     /// A runner that resolves Calculator, refuses to launch it, and answers `is_locked` with `lockCheck`.
@@ -457,13 +476,13 @@ final class FakeRunnerTests: XCTestCase {
         }
     }
 
-    private func assertThrows(_ expected: RunnerError, _ body: () async throws -> Void,
+    private func assertThrows<E: Error & Equatable>(_ expected: E, _ body: () async throws -> Void,
                               file: StaticString = #filePath, line: UInt = #line) async {
         do {
             try await body()
             XCTFail("expected \(expected)", file: file, line: line)
         } catch {
-            XCTAssertEqual(error as? RunnerError, expected, "\(error)", file: file, line: line)
+            XCTAssertEqual(error as? E, expected, "\(error)", file: file, line: line)
         }
     }
 }

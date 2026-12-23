@@ -80,6 +80,8 @@ public actor AgentLoop {
     private var lastStatus = AgentStatus.listening
     private var assignment: Assignment?
     private var assignmentCount = 0
+    /// Tells this loop's assignments from those of earlier sessions in the memory.
+    private let session = UUID().uuidString
     /// The turn, local command or pause in progress. Each waits for the one it replaced to
     /// unwind before it starts, so two never use the phone at once.
     private var work: Task<Void, Never>?
@@ -454,6 +456,15 @@ public actor AgentLoop {
         return .done
     }
 
+    private func remember(_ answer: String, for id: Int) {
+        guard let assignment, assignment.id == id else { return }
+        config.memory.finished(Exchange(said: assignment.instruction, answered: answer), id: "\(session) \(id)", at: clock.now())
+    }
+
+    private func earlierExchanges(before id: Int) -> [Exchange] {
+        config.memory.earlier(than: "\(session) \(id)", at: clock.now())
+    }
+
     /// Makes one model call and performs the actions of its reply as they arrive.
     private func runBatch(decidedFrom observation: Observation, turn: inout Turn) async throws -> BatchEnd {
         try Task.checkCancellation()
@@ -473,7 +484,7 @@ public actor AgentLoop {
         }
         let request = ModelRequest(
             instruction: assignment.instruction, observation: observation, history: assignment.history,
-            sentenceUnfinished: early
+            sentenceUnfinished: early, earlier: earlierExchanges(before: assignment.id), known: config.memory.told
         )
         turn.metrics.modelCalls += 1
         if early { turn.metrics.earlyModelCalls += 1 }
@@ -552,11 +563,20 @@ public actor AgentLoop {
                     record(CompletedStep(action: action), for: turn.assignmentID)
                     end(turn.assignmentID)
                     turn.isDone = true
+                    remember(turn.answer ?? summary, for: turn.assignmentID)
                     emit(.done(turn.answer ?? summary))
                 case .say(let text):
                     record(CompletedStep(action: action), for: turn.assignmentID)
                     turn.answer = text
                     emit(.acting(action, detail: text))
+                case .remember(let fact):
+                    let refusal = config.memory.remember(fact)
+                    record(CompletedStep(action: action, outcome: refusal ?? "ok"), for: turn.assignmentID)
+                    if refusal == nil { emit(.acting(action, detail: fact)) }
+                case .forget(let fact):
+                    let refusal = config.memory.forget(fact)
+                    record(CompletedStep(action: action, outcome: refusal ?? "ok"), for: turn.assignmentID)
+                    if refusal == nil { emit(.acting(action, detail: fact)) }
                 case .confirm(let what):
                     announcedRisk = what
                 default:
@@ -734,7 +754,7 @@ public actor AgentLoop {
     /// at the name the transcript ends in, which the next word may change.
     private func needsRestOfSentence(_ action: Action, on observation: Observation, heard: String) -> Bool {
         switch action {
-        case .done, .say, .confirm, .type, .enter:
+        case .done, .say, .remember, .forget, .confirm, .type, .enter:
             return true
         case .wait, .swipe, .home:
             return false

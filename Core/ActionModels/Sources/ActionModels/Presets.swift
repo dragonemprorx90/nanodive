@@ -1,5 +1,6 @@
 // Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
+import StardiveProtocol
 
 public enum OpenRouterRouting: String, CaseIterable, Sendable {
     case recommended, ultrafast, latency, throughput, price
@@ -17,6 +18,22 @@ public enum ClaudeModel: String, CaseIterable, Sendable {
     case opus = "claude-opus-5-6"
     case sonnet = "claude-sonnet-5-6"
     case haiku = "claude-haiku-5-5"
+
+    /// What a reply cost in US dollars, at the list prices of December 2026
+    /// (platform.claude.com/docs/en/about-claude/pricing).
+    public func cost(of timing: ModelTiming) -> Double {
+        // Dollars per million tokens: input, cache read, output. A cache write costs 1.25 times the input.
+        // shortcut: Haiku costs five times more above 100,000 tokens in one request, which no look here reaches.
+        let (input, read, output): (Double, Double, Double) = switch self {
+        case .opus: (4, 0.20, 20)
+        case .sonnet: (2, 0.10, 10)
+        case .haiku: (0.10, 0.01, 0.50)
+        }
+        let fresh = Double(timing.promptTokens - timing.cacheReads - timing.cacheWrites)
+        let written = Double(timing.cacheWrites) * 1.25
+        let sent = (fresh + written) * input + Double(timing.cacheReads) * read
+        return (sent + Double(timing.completionTokens) * output) / 1_000_000
+    }
 }
 
 extension ChatCompletionsActionModel {

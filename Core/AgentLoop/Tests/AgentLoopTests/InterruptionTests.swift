@@ -36,6 +36,26 @@ final class InterruptionTests: XCTestCase {
         assertNoRepeatedStatuses(h)
     }
 
+    func testAFollowUpQuestionKnowsTheLastAnswersForAnHour() async {
+        let h = Harness()
+        h.model.reply(.say(text: "Sunny, 24 degrees"), .done(summary: "Answered"))
+        h.model.reply(.done(summary: "Showed tomorrow"))
+        h.model.reply(.done(summary: "Opened Maps"))
+        await h.say("what's the weather")
+        await h.backToListening()
+        h.clock.advance(by: 60)
+        await h.say("and tomorrow?")
+        await h.backToListening(2)
+        h.clock.advance(by: 3700)
+        await h.say("open maps")
+        await h.backToListening(3)
+
+        XCTAssertEqual(h.instructions, ["what's the weather", "and tomorrow?", "open maps"])
+        XCTAssertEqual(h.model.requests.values.map(\.earlier), [
+            [], [Exchange(said: "what's the weather", answered: "Sunny, 24 degrees")], [],
+        ])
+    }
+
     func testAnActionCutOffInFlightIsRecordedAsUncertain() async {
         let h = Harness(screen: Screens.calculator)
         let gate = Gate()

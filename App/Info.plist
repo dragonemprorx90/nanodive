@@ -485,6 +485,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>OmniDive looks through the camera only while you turn it on, to answer questions about what it sees.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>OmniDive listens for your spoken instructions while a session is running.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
@@ -494,6 +496,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>voip</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

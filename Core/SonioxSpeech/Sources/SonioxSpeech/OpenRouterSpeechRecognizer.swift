@@ -15,12 +15,11 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     }
 
     enum Failure: LocalizedError {
-        case cannotStart, tooLong, overrun, rejected(Int), invalidReply, disconnected, serverRejected(Int), serverUnreachable
+        case cannotStart, overrun, rejected(Int), invalidReply, disconnected, serverRejected(Int), serverUnreachable
 
         var errorDescription: String? {
             switch self {
             case .cannotStart: "Start a new speech session with 16 kHz audio."
-            case .tooLong: "No pause detected for 30 seconds. Try a shorter command in a quieter place."
             case .overrun: "Transcription fell behind. Start a new session."
             case .rejected(403): "OpenRouter denied access. Live speech requires Realtime access. Try a non-live model."
             case .rejected(let code): "OpenRouter transcription failed (HTTP \(code)). Check your key, credits and model access."
@@ -78,7 +77,8 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
         self.session = session
         self.makeSocket = makeSocket
         (events, output) = AsyncStream.makeStream()
-        (audio, input) = AsyncStream.makeStream(bufferingPolicy: .bufferingOldest(128))
+        // About 40 seconds: more than one slow transcription may take.
+        (audio, input) = AsyncStream.makeStream(bufferingPolicy: .bufferingOldest(1024))
     }
 
     public func start(sampleRate: Double) async throws {
@@ -114,9 +114,11 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
                 do {
                     for await data in audio {
                         try Task.checkCancellation()
-                        for clip in try recording.append(data) {
+                        let wasDiscarding = recording.discarding
+                        for clip in recording.append(data) {
                             try await self?.transcribe(clip)
                         }
+                        if recording.discarding, !wasDiscarding { await self?.reportTooLong() }
                     }
                 } catch { await self?.fail(error) }
             })
@@ -140,6 +142,10 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
         socket?.close()
         socket = nil
         output.finish()
+    }
+
+    private func reportTooLong() {
+        if !stopped { output.yield(.tooLong) }
     }
 
     private func fail(_ error: Error) {
@@ -203,12 +209,25 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
         return request
     }
 
+    /// Moving between Wi-Fi and mobile data breaks a request for a moment. The user's own server is asked
+    /// again, but only for a few seconds: a command must not run long after it was spoken.
+    private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        let began = ContinuousClock.now
+        while true {
+            do {
+                return try await session.data(for: request)
+            } catch let error as URLError where usesOwnServer && error.code != .cancelled && .now - began < .seconds(4) {
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
     private func transcribe(_ wav: Data) async throws {
         let request = try transcription(wav)
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await send(request)
         } catch let error as URLError where usesOwnServer && error.code != .cancelled {
             throw Failure.serverUnreachable
         }

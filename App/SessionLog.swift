@@ -72,7 +72,7 @@ struct LoggedActionModel: ActionModel {
         let name = name
         let started = Date()
         let heard = request.sentenceUnfinished ? ", mid-sentence" : ""
-        let size = "\(request.observation.elements.count) elements, \((request.observation.jpeg?.count ?? 0) / 1024) KB image\(heard)"
+        let size = "\(request.observation.elements.count) elements, \((request.observation.jpeg?.count ?? 0) / 1024) KB image\(request.observation.camera == nil ? "" : ", camera")\(heard)"
         return AsyncThrowingStream { continuation in
             let task = Task {
                 var actions = 0
@@ -84,6 +84,7 @@ struct LoggedActionModel: ActionModel {
                             actions += 1
                             lines.append(ActionLine.format(action))
                         case .finished(let timing):
+                            if let claude = ClaudeModel(rawValue: name) { Spending().add(claude.cost(of: timing)) }
                             log.add("\(name): \(actions) actions, first token \(Int(timing.firstTokenMs)) ms, first action \(Int(timing.firstActionMs)) ms, total \(Int(timing.totalMs)) ms (\(size)): \(lines.joined(separator: " | "))")
                         }
                         continuation.yield(event)
@@ -91,7 +92,7 @@ struct LoggedActionModel: ActionModel {
                     continuation.finish()
                 } catch {
                     let seconds = String(format: "%.2f", Date().timeIntervalSince(started))
-                    let reason = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+                    let reason = (error as? ActionModelError)?.technical ?? (error as? LocalizedError)?.errorDescription ?? "\(error)"
                     log.add("\(name) failed after \(seconds) s with \(actions) actions: \(reason) (\(size))")
                     continuation.finish(throwing: error)
                 }
@@ -106,12 +107,14 @@ struct LoggedPhone: PhoneControl {
     let phone: any PhoneControl
     let log: SessionLog
     let floating: FloatingScreen
+    let camera: Camera
 
     func observe(includeImage: Bool) async throws -> Observation {
-        let look = try await timed({ "look\(includeImage ? "" : ", elements only") (\($0.elements.count) elements)" }) {
+        var look = try await timed({ "look\(includeImage ? "" : ", elements only") (\($0.elements.count) elements)" }) {
             try await phone.observe(includeImage: includeImage)
         }
         await floating.show(look)
+        if includeImage { look.camera = await camera.photo() }
         return look
     }
 

@@ -22,7 +22,7 @@ final class SessionController: ObservableObject {
         var description: String {
             switch self {
             case .microphoneDenied: "Microphone access was denied."
-            case .noModelKey: "Add an OpenRouter API key in Settings, or a Claude key and choose a Claude model."
+            case .noModelKey: "Add your Claude API key in Settings, or an OpenRouter one."
             case .missingKey(let provider): "Missing \(provider) key. Add it in Settings or choose another model."
             }
         }
@@ -55,7 +55,16 @@ final class SessionController: ObservableObject {
             }
         }
     }
+    /// What OmniDive learned about the user, and the last requests, kept between sessions.
+    let memory = LongMemory(file: .applicationSupportDirectory.appending(path: "memory.json"))
+    @Published var learnsAboutMe = UserDefaults.standard.object(forKey: "learnsAboutMe") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(learnsAboutMe, forKey: "learnsAboutMe")
+            memory.isLearning = learnsAboutMe
+        }
+    }
     let floating = FloatingScreen()
+    let camera = Camera()
     @Published private(set) var isStarting = false
     @Published private(set) var isStopping = false
     @Published private(set) var isRunning = false
@@ -63,8 +72,23 @@ final class SessionController: ObservableObject {
     @Published private(set) var phase: Phase = .listening
     @Published private(set) var label = "Idle"
     @Published private(set) var heard = ""
-    @Published private(set) var utterances: [String] = []
-    @Published private(set) var problem = ""
+    /// Seconds until a risky action goes ahead.
+    @Published private(set) var countdown: Int?
+    struct Line: Equatable, Codable {
+        let text: String
+        let isReply: Bool
+    }
+    /// What was said by either side, earlier sessions included.
+    @Published private(set) var conversation: [Line] = [] {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(conversation.suffix(Self.keptLines)), forKey: "chat") }
+    }
+    private static let keptLines = 100
+    /// Where this session starts in `conversation`.
+    private var sessionStart = 0
+    var utterances: [String] { conversation.dropFirst(sessionStart).filter { !$0.isReply }.map(\.text) }
+    @Published private(set) var problem = "" {
+        didSet { if !problem.isEmpty, problem != oldValue { Problems.add(problem) } }
+    }
     @Published private(set) var level: Float = 0
 
     private let mic = MicCapture()
@@ -86,15 +110,34 @@ final class SessionController: ObservableObject {
     private var log = SessionLog()
 
     private init() {
+        memory.isLearning = learnsAboutMe
+        if let chat = UserDefaults.standard.data(forKey: "chat"), let lines = try? JSONDecoder().decode([Line].self, from: chat) {
+            conversation = lines
+        }
+        sessionStart = conversation.count
         NotificationCenter.default.addObserver(forName: .stardiveStopRequested, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.stop() }
         }
         NotificationCenter.default.addObserver(forName: .stardiveCancelRequested, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.loop?.cancelPendingConfirmation() }
         }
+        NotificationCenter.default.addObserver(forName: .stardiveCameraRequested, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.isRunning else { return }
+                await self.camera.start()
+            }
+        }
     }
 
     // MARK: - Lifecycle
+
+    /// Empties the chat and what a follow-up question could lean on. What OmniDive learned stays.
+    func clearChat() {
+        guard canConfigure else { return }
+        conversation = []
+        sessionStart = 0
+        memory.clearRecent()
+    }
 
     func settingsDidChange() {
         if canConfigure { problem = "" }
@@ -110,7 +153,9 @@ final class SessionController: ObservableObject {
             isStarting = false
         }
         problem = ""
-        utterances = []
+        conversation = conversation.suffix(Self.keptLines)
+        sessionStart = conversation.count
+        camera.problem = ""
         lastTask = nil
         log.add("session started")
         phase = .thinking
@@ -118,21 +163,22 @@ final class SessionController: ObservableObject {
         heard = ""
         floating.start(floats: showsCursor, eye: eye)
         let startup = Task {
-            if listening, speaksReplies, let server = voiceServer {
-                speaker = ReplySpeaker(server: server, mic: mic) { [log] in log.add($0) }
+            if listening, speaksReplies {
+                speaker = ReplySpeaker(server: voiceServer, mic: mic) { [log] in log.add($0) }
             }
             let model = try makeModel()
             if listening { try prepareSpeech() }
             guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
             try Task.checkCancellation()
-            await island.start(.init(phase: .thinking, label: "Starting", heard: ""))
+            await island.start(.init(phase: .thinking, label: "Starting", heard: "", theme: eye.theme))
             try Task.checkCancellation()
             let phone = try await connectRunner()
             try Task.checkCancellation()
             self.phone = phone
             var config = AgentLoopConfig()
             if skipActionCountdowns { config.confirmationSeconds = 0 }
-            let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log, floating: floating), model: model, config: config)
+            config.memory = memory
+            let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log, floating: floating, camera: camera), model: model, config: config)
             self.loop = loop
             modelName = model.name
             if listening {
@@ -156,6 +202,8 @@ final class SessionController: ObservableObject {
         }
 
         isRunning = true
+        // A locked phone can't be controlled. This only counts while OmniDive is in front.
+        UIApplication.shared.isIdleTimerDisabled = true
         monitorInput(listening: listening)
         startedAt = .now
         if !island.lastError.isEmpty { problem = island.lastError }
@@ -178,28 +226,44 @@ final class SessionController: ObservableObject {
     func toggle() async throws {
         if isRunning || isStarting { return await stop() }
         guard canConfigure else { return }
-        if UIApplication.shared.applicationState != .active {
-            guard let stored = SecretStore.get(.runner), let bundleID = Bundle.main.bundleIdentifier,
-                  let credentials = try? JSONDecoder().decode(RunnerCredentials.self, from: Data(stored.utf8)) else {
-                throw ToggleFailure.notPaired
-            }
-            do {
-                _ = try await RunnerClient(credentials: credentials).call("activate_app", ["bundle_id": .string(bundleID)], timeout: 10)
-            } catch {
-                throw ToggleFailure.noRunner
-            }
-            for _ in 0..<50 where UIApplication.shared.applicationState != .active { try await Task.sleep(for: .milliseconds(100)) }
-            guard UIApplication.shared.applicationState == .active else { throw ToggleFailure.noRunner }
-        }
+        try await comeForward()
         await start()
     }
 
+    /// Starts from the Talk widget. The link can arrive a moment before the app is in front, and only then may it record.
+    func talk() async {
+        for _ in 0..<30 where UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(100)) }
+        await start()
+    }
+
+    /// Runs a command from Shortcuts, in the running session or a new one.
+    func ask(_ command: String) async throws {
+        if isRunning { return await inject(utterance: command) }
+        guard canConfigure else { throw ToggleFailure.busy }
+        try await comeForward()
+        await start(with: command)
+        if !isRunning, !problem.isEmpty { throw ToggleFailure.failed(problem) }
+    }
+
+    /// Has the runner bring OmniDive to the front when it isn’t there.
+    private func comeForward() async throws {
+        if UIApplication.shared.applicationState != .active {
+            guard let stored = SecretStore.get(.runner),
+                  let credentials = try? JSONDecoder().decode(RunnerCredentials.self, from: Data(stored.utf8)) else {
+                throw ToggleFailure.notPaired
+            }
+            try await bringToFront(RunnerClient(credentials: credentials))
+        }
+    }
+
     enum ToggleFailure: Error, CustomLocalizedStringResourceConvertible {
-        case notPaired, noRunner
+        case notPaired, noRunner, busy, failed(String)
         var localizedStringResource: LocalizedStringResource {
             switch self {
             case .notPaired: "Open OmniDive and tap Talk once first."
             case .noRunner: "The runner isn’t answering. Open the runner app, then try again."
+            case .busy: "OmniDive is just starting or stopping. Try again in a moment."
+            case .failed(let problem): "\(problem)"
             }
         }
     }
@@ -217,11 +281,14 @@ final class SessionController: ObservableObject {
         await teardown()
         level = 0
         label = "Idle"
+        countdown = nil
         await island.end()
     }
 
     private func teardown() async {
+        UIApplication.shared.isIdleTimerDisabled = false
         floating.stop()
+        camera.stop()
         meter?.invalidate()
         meter = nil
         inputMonitor?.stop()
@@ -265,11 +332,17 @@ final class SessionController: ObservableObject {
             }
         }, resume: { [weak self] in
             guard let self, self.isRunning, let loop = self.loop else { throw CancellationError() }
-            if listening {
-                try self.prepareSpeech()
-                try await self.startListening(loop: loop)
-            } else {
-                try self.mic.start()
+            do {
+                if listening {
+                    try self.prepareSpeech()
+                    try await self.startListening(loop: loop)
+                } else {
+                    try self.mic.start()
+                }
+            } catch {
+                // The next try starts clean. After a stop, a new session's parts are not ours to touch.
+                if self.loop === loop, !Task.isCancelled { await self.detachInput(restarting: true)?.stop() }
+                throw error
             }
             self.show(.listening, "Listening", heard: "")
         }, fail: { [weak self] message in
@@ -288,6 +361,7 @@ final class SessionController: ObservableObject {
     private func makeModel() throws -> any ActionModel {
         let log = log
         let style = (speaker == nil ? "" : ActionPrompt.spokenStyle) + (showsCursor ? ActionPrompt.floatingWindow : "")
+            + (learnsAboutMe ? ActionPrompt.memory : "")
         func logged(_ model: ChatCompletionsActionModel) -> LoggedActionModel {
             var configuration = model.configuration
             configuration.replyStyle = style
@@ -297,7 +371,7 @@ final class SessionController: ObservableObject {
         let secondary: (any ActionModel)?
         if let claude = actionChoice.claude {
             guard let key = SecretStore.get(.claude) else { throw Failure.missingKey("Claude") }
-            primary = RetryingActionModel(logged(.claude(claude, apiKey: key, effort: actionCatalog.effort(for: actionChoice))))
+            primary = RetryingActionModel(logged(.claude(claude, apiKey: key, effort: actionCatalog.effort(for: actionChoice))), retriesOutages: true)
             secondary = nil
         } else if let openRouter = SecretStore.get(.openrouter) {
             let models = actionCatalog.actionModels(for: actionChoice, apiKey: openRouter)
@@ -342,7 +416,7 @@ final class SessionController: ObservableObject {
         switch voiceChoice {
         case .automatic, .soniox:
             if let key = SecretStore.get(.soniox) {
-                recognizer = SonioxSpeechRecognizer(apiKey: key)
+                recognizer = SonioxSpeechRecognizer(apiKey: key, languageHints: ["en", "ar"])
                 speechName = "soniox"
             } else if voiceChoice == .soniox {
                 throw Failure.missingKey("Soniox")
@@ -382,6 +456,12 @@ final class SessionController: ObservableObject {
                     await self?.receive(.utterance(text), from: loop)
                 }
             }
+            appleSpeech.onFailure = { [weak self, weak appleSpeech] reason in
+                Task { @MainActor in
+                    guard let appleSpeech, self?.appleSpeech === appleSpeech else { return }
+                    await self?.receive(.failed(reason), from: loop)
+                }
+            }
             try mic.start(.native(appleSpeech.append), speaks: speaker != nil)
             try appleSpeech.start()
             return
@@ -398,6 +478,14 @@ final class SessionController: ObservableObject {
     }
 
     private func follow(_ loop: AgentLoop) {
+        if let voiceServer, voiceChoice == .server || speaker != nil {
+            work.append(Task {
+                while !Task.isCancelled {
+                    await voiceServer.wake()
+                    try? await Task.sleep(for: .seconds(120))
+                }
+            })
+        }
         work.append(Task { [weak self] in
             for await status in loop.statuses {
                 guard !Task.isCancelled else { break }
@@ -423,18 +511,67 @@ final class SessionController: ObservableObject {
         switch event {
         case .partial(let heard):
             guard let text = own(heard) else { return }
+            camera.problem = ""
             if phase == .listening { show(.listening, "Listening", heard: text) }
-            await loop.handle(partial: text)
+            if CameraCommand(utterance: text, inFront: isInFront) == nil { await loop.handle(partial: text) }
         case .utterance(let heard):
             guard let text = own(heard) else { return }
-            utterances.append(text)
             log.add("heard: \(text)")
-            await loop.handle(utterance: text)
+            await carryOut(text, on: loop)
+        case .tooLong:
+            log.add("dropped a recording longer than 30 s")
+            if phase == .listening { show(.listening, "Say it again", heard: "I heard 30 seconds without a pause. Try a shorter command, or a quieter place.") }
         case .failed(let reason):
             log.add("speech failed: \(reason)")
             problem = reason
             await stop()
         }
+    }
+
+    private func carryOut(_ text: String, on loop: AgentLoop) async {
+        camera.problem = ""
+        conversation.append(Line(text: text, isReply: false))
+        if let command = CameraCommand(utterance: text, inFront: isInFront) {
+            // Its first words may have started a turn.
+            if phase != .listening { await loop.stop() }
+            await look(command)
+        } else {
+            await loop.handle(utterance: text)
+        }
+    }
+
+    private var isInFront: Bool { UIApplication.shared.applicationState == .active }
+
+    /// Starts a session with a command the user kept, as if it had been spoken.
+    func start(with command: String) async {
+        await start()
+        await inject(utterance: command)
+    }
+
+    /// Turns the camera on or off by voice. iOS only lets an app in front start it.
+    private func look(_ command: CameraCommand) async {
+        show(.listening, "Listening", heard: "")
+        guard command == .on else { return camera.stop() }
+        if UIApplication.shared.applicationState != .active, let phone {
+            do {
+                try await bringToFront(phone)
+            } catch {
+                Problems.add("Camera: OmniDive could not come to the front. \(describe(error))")
+                return show(.listening, "Listening", heard: "Open OmniDive to turn the camera on.")
+            }
+        }
+        guard isRunning else { return }
+        await camera.start()
+    }
+
+    private func bringToFront(_ runner: RunnerClient) async throws {
+        do {
+            _ = try await runner.call("activate_app", ["bundle_id": .string(Bundle.main.bundleIdentifier ?? "")], timeout: 10)
+        } catch {
+            throw ToggleFailure.noRunner
+        }
+        for _ in 0..<50 where UIApplication.shared.applicationState != .active { try await Task.sleep(for: .milliseconds(100)) }
+        guard UIApplication.shared.applicationState == .active else { throw ToggleFailure.noRunner }
     }
 
     /// What the user said, or nil when the microphone only heard a spoken reply. Their words end the reply.
@@ -448,12 +585,11 @@ final class SessionController: ObservableObject {
         return text
     }
 
-    /// Sends text through the loop as if it had been spoken. For tests.
+    /// Sends text through the loop as if it had been spoken.
     func inject(utterance text: String) async {
         guard let loop, !text.isEmpty else { return }
-        utterances.append(text)
         log.add("injected: \(text)")
-        await loop.handle(utterance: text)
+        await carryOut(text, on: loop)
     }
 
     /// Sends an unfinished transcript through the loop as if the user were still speaking. For tests.
@@ -482,6 +618,9 @@ final class SessionController: ObservableObject {
         }
     }
 
+    /// Whether the iPhone could still take background sound out before OmniDive hears it. Only the user may turn that on.
+    var canIsolateVoice: Bool { isRunning && mic.cancelsEcho && AVCaptureDevice.preferredMicrophoneMode != .voiceIsolation }
+
     func cancelConfirmation() async {
         await loop?.cancelPendingConfirmation()
     }
@@ -489,7 +628,14 @@ final class SessionController: ObservableObject {
     private func apply(_ status: AgentStatus) {
         guard inputMonitor?.paused != true else { return }
         let phase = Phase(rawValue: status.phase.rawValue) ?? .listening
-        if status.isReply { speaker?.say(status.detail) }
+        if status.isReply {
+            speaker?.say(status.detail)
+            // A finished task repeats its answer.
+            let line = Line(text: status.detail, isReply: true)
+            if !line.text.isEmpty, conversation.last != line { conversation.append(line) }
+        }
+        if status.phase == .error { Problems.add("\(status.label): \(status.detail)") }
+        if let note = status.memoryNote { conversation.append(Line(text: note, isReply: true)) }
         let detail = status.detail.isEmpty ? (utterances.last ?? "") : status.detail
         show(phase, status.label, heard: detail, countdown: status.countdown.map { Int($0.rounded(.up)) })
     }
@@ -497,13 +643,54 @@ final class SessionController: ObservableObject {
     private func show(_ phase: Phase, _ label: String, heard: String, countdown: Int? = nil) {
         self.phase = phase
         floating.phase = phase
+        floating.warning = countdown.map { .init(what: heard, secondsLeft: $0) }
+        self.countdown = countdown
         self.label = label
         self.heard = heard
-        island.set(.init(phase: phase, label: label, heard: heard, countdown: countdown))
+        island.set(.init(phase: phase, label: label, heard: heard, countdown: countdown, theme: eye.theme))
     }
 
     private func describe(_ error: Error) -> String {
-        (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        if case RunnerError.unreachable? = error as? RunnerError { return "The runner isn’t answering. Open the runner app, then try again." }
+        return (error as? LocalizedError)?.errorDescription ?? "\(error)"
+    }
+
+    /// What would keep a session from working, checked before the user taps Talk. Changes nothing.
+    func setupProblems() async -> [String] {
+        var found: [String] = []
+        do { _ = try makeModel() } catch { found.append(describe(error)) }
+        async let runner = runnerProblem()
+        async let voice = voiceProblem()
+        for problem in await [voice, runner] { if let problem { found.append(problem) } }
+        return found
+    }
+
+    private func runnerProblem() async -> String? {
+        guard let stored = SecretStore.get(.runner),
+              let credentials = try? JSONDecoder().decode(RunnerCredentials.self, from: Data(stored.utf8)) else {
+            return "The runner isn’t paired yet. Open the runner app, tap Talk here, then allow its notification."
+        }
+        do {
+            _ = try await RunnerClient(credentials: credentials).call("device_info", timeout: 5)
+            return nil
+        } catch RunnerError.unauthorized {
+            return "The runner needs pairing again. Tap Talk, then allow its notification."
+        } catch {
+            return "The runner isn’t answering. Open the runner app."
+        }
+    }
+
+    private func voiceProblem() async -> String? {
+        let listens = voiceChoice == .server
+        guard let link = SecretStore.get(.voiceServer) else {
+            return listens ? "Add your voice server’s link in Settings, or choose another voice input." : nil
+        }
+        guard listens || speaksReplies else { return nil }
+        switch await KeyProvider.voiceServer.check(key: link) {
+        case .accepted, .limited: return nil
+        case .rejected: return "Your voice server refused the key. Paste its link again in Settings."
+        case .unavailable, .offline: return "Your voice server isn’t answering. Turn on Tailscale and check the server is on."
+        }
     }
 
     // MARK: - Status

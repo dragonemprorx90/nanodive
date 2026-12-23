@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 
 /// Endpoints that accept files need one WAV per command, not a request per mic buffer.
@@ -9,8 +10,11 @@ struct CommandAudio {
     private var voicedFrames = 0
     private var quietFrames = 0
     private var noiseFloor = 60.0
+    private var quietest = Double.infinity
+    /// Set once a recording grew too long; everything up to the next pause is dropped.
+    private(set) var discarding = false
 
-    mutating func append(_ chunk: Data) throws -> [Data] {
+    mutating func append(_ chunk: Data) -> [Data] {
         var clips: [Data] = []
         pending.append(chunk)
         while pending.count >= Self.frameSize {
@@ -25,6 +29,7 @@ struct CommandAudio {
             }
             samples.append(frame)
             pending.removeFirst(Self.frameSize)
+            quietest = min(quietest, energy)
             if energy > max(160, noiseFloor * 3) {
                 voicedFrames += 1
                 quietFrames = 0
@@ -32,19 +37,36 @@ struct CommandAudio {
                 noiseFloor += (energy - noiseFloor) * 0.05
                 // Keep 200 ms of leading audio for soft consonants.
                 samples = samples.suffix(Self.frameSize * 10)
+                quietest = .infinity
             } else {
                 quietFrames += 1
                 if quietFrames == 25 {
-                    if voicedFrames >= 5 { clips.append(wav()) }
+                    if voicedFrames >= 5, !discarding { clips.append(wav()) }
                     samples = Data()
+                    discarding = false
+                    quietest = .infinity
                     voicedFrames = 0
                     quietFrames = 0
                 }
             }
             // Never execute an arbitrary fragment of a long or noisy recording.
-            if samples.count > 30 * 32_000 { throw OpenRouterSpeechRecognizer.Failure.tooLong }
+            // Steady noise becomes the new floor, so commands are heard above it afterwards.
+            if samples.count > 30 * 32_000 {
+                samples = Data()
+                discarding = true
+                noiseFloor = max(60, quietest)
+                quietest = .infinity
+                quietFrames = 0
+            }
         }
         return clips
+    }
+
+    /// Half a second of nothing, as a recording.
+    static func silence() -> Data {
+        var recording = CommandAudio()
+        recording.samples = Data(count: 16_000)
+        return recording.wav()
     }
 
     private func wav() -> Data {

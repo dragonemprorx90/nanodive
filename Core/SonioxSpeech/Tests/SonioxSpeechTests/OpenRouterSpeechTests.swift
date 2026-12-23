@@ -13,7 +13,7 @@ final class OpenRouterSpeechTests: XCTestCase {
         let input = silence + speech + silence + speech + silence
         var clips: [Data] = []
         for start in stride(from: 0, to: input.count, by: 777) {
-            clips += try recorder.append(input[start..<min(start + 777, input.count)])
+            clips += recorder.append(input[start..<min(start + 777, input.count)])
         }
         XCTAssertEqual(clips.count, 2)
         let clip = try XCTUnwrap(clips.first)
@@ -26,10 +26,48 @@ final class OpenRouterSpeechTests: XCTestCase {
         XCTAssertEqual(clips.last?.dropFirst(44), speech + silence)
     }
 
-    func testSilenceClicksAndUnboundedNoiseDoNotProduceCommands() throws {
+    func testSilenceClicksAndUnboundedNoiseDoNotProduceCommands() {
         var recorder = CommandAudio()
-        XCTAssertTrue(try recorder.append(silence + speech.prefix(640) + silence).isEmpty)
-        XCTAssertThrowsError(try recorder.append(Data(repeating: 42, count: 32_000 * 31)))
+        XCTAssertTrue(recorder.append(silence + speech.prefix(640) + silence).isEmpty)
+        XCTAssertTrue(recorder.append(Data(repeating: 42, count: 32_000 * 31)).isEmpty)
+    }
+
+    func testCommandsWorkAgainAfterAnOverlongRecordingWhoseEndIsNeverSent() {
+        var recorder = CommandAudio()
+        let long = (0..<170).reduce(into: Data()) { all, _ in all += speech.prefix(5_120) + silence.prefix(1_280) }
+        XCTAssertGreaterThan(long.count, 32_000 * 30)
+        XCTAssertTrue(recorder.append(long + speech + silence).isEmpty)
+        XCTAssertEqual(recorder.append(speech + silence).count, 1)
+        // A loud fan: too loud to hear a pause in at first, then only the background.
+        let fan = Data((0..<32_000 * 31 / 2).flatMap { [UInt8(0x90), $0 % 2 == 0 ? 0x01 : 0xFE] })
+        XCTAssertTrue(recorder.append(fan).isEmpty)
+        XCTAssertEqual(recorder.append(speech + fan.prefix(32_000)).count, 1)
+    }
+
+    func testAnOverlongRecordingIsReportedOnceAndTheNextCommandWorks() async throws {
+        let server = try XCTUnwrap(VoiceServer(link: "http://secret@server.example:8772"))
+        let recognizer = OpenRouterSpeechRecognizer(server: server, session: TranscriptionStub.session(drops: 1))
+        let recorder = EventRecorder(recognizer.events)
+        try await recognizer.start(sampleRate: 16_000)
+        for _ in 0..<170 { recognizer.append(pcm16: speech.prefix(5_120) + silence.prefix(1_280)) }
+        recognizer.append(pcm16: silence)
+        recognizer.append(pcm16: speech + silence)
+        try await eventually { recorder.utterances == ["Go home"] }
+        XCTAssertEqual(recorder.events.filter { $0 == .tooLong }.count, 1)
+        XCTAssertEqual(recorder.failures, [])
+        await recognizer.stop()
+    }
+
+    func testOwnServerIsAskedAgainAfterADroppedConnection() async throws {
+        let server = try XCTUnwrap(VoiceServer(link: "http://secret@server.example:8772"))
+        let recognizer = OpenRouterSpeechRecognizer(server: server, session: TranscriptionStub.session(drops: 2))
+        let recorder = EventRecorder(recognizer.events)
+        try await recognizer.start(sampleRate: 16_000)
+        recognizer.append(pcm16: speech + silence)
+        try await eventually { recorder.utterances == ["Go home"] }
+        XCTAssertEqual(TranscriptionStub.requests.count, 3)
+        XCTAssertEqual(recorder.failures, [])
+        await recognizer.stop()
     }
 
     func testScribeModelsSendPCMAndCommitOnlyOnce() async throws {
@@ -154,16 +192,18 @@ private final class TranscriptionStub: URLProtocol {
     private static let lock = NSLock()
     private static var received: [URLRequest] = []
     private static var hang = false
+    private static var drops = 0
     private static var stopped = false
 
     static var requests: [URLRequest] { lock.withLock { received } }
     static var cancelled: Bool { lock.withLock { stopped } }
 
-    static func session(hang: Bool = false) -> URLSession {
+    static func session(hang: Bool = false, drops: Int = 0) -> URLSession {
         lock.withLock {
             received = []
             stopped = false
             self.hang = hang
+            self.drops = drops
         }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [Self.self]
@@ -179,9 +219,14 @@ private final class TranscriptionStub: URLProtocol {
             return Self.hang ? 0 : Self.received.count
         }
         guard index != 0 else { return }
-        let response = HTTPURLResponse(url: request.url!, statusCode: index == 3 ? 429 : 200, httpVersion: nil, headerFields: nil)!
+        let drops = Self.lock.withLock { Self.drops }
+        if index <= drops {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: drops == 0 && index == 3 ? 429 : 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        let body = index == 1 ? #"{"text":" "}"# : #"{"text":" Go home "}"#
+        let body = drops == 0 && index == 1 ? #"{"text":" "}"# : #"{"text":" Go home "}"#
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }

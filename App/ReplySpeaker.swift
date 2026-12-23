@@ -1,10 +1,12 @@
 import AVFoundation
 import SonioxSpeech
 
-/// Speaks replies with the user's own voice server, and gives way as soon as the user talks.
+/// Speaks replies with the user's own voice server, or the iPhone's voice when it can't, and gives way as soon as the user talks.
 @MainActor
 final class ReplySpeaker {
-    private let server: VoiceServer
+    private let server: VoiceServer?
+    /// The server is left alone for a while after a failure, so replies don't wait for it each time.
+    private var serverRests = ContinuousClock.now
     private let mic: MicCapture
     private let report: (String) -> Void
     private var speaking: Task<Void, Never>?
@@ -15,7 +17,7 @@ final class ReplySpeaker {
     private var echo = ""
     private var echoUntil = ContinuousClock.now
 
-    init(server: VoiceServer, mic: MicCapture, report: @escaping (String) -> Void) {
+    init(server: VoiceServer?, mic: MicCapture, report: @escaping (String) -> Void) {
         self.server = server
         self.mic = mic
         self.report = report
@@ -26,16 +28,15 @@ final class ReplySpeaker {
         guard !text.isEmpty, text != current else { return }
         silence()
         current = text
-        let server = server
         speaking = Task { [weak self] in
             do {
                 // Sentence by sentence, fetching ahead: the first words come sooner.
                 let sentences = VoiceServer.sentences(text)
-                var next = sentences.first.map { first in Task { try await server.speech(first) } }
+                var next = sentences.first.map { first in Task { [weak self] in try await self?.speech(first) } }
                 for index in sentences.indices {
-                    guard let audio = try await next?.value else { break }
+                    guard let audio = try await next?.value ?? nil else { break }
                     try Task.checkCancellation()
-                    next = index + 1 < sentences.count ? Task { try await server.speech(sentences[index + 1]) } : nil
+                    next = index + 1 < sentences.count ? Task { [weak self] in try await self?.speech(sentences[index + 1]) } : nil
                     guard let self else { return }
                     try await self.play(audio, sentence: sentences[index])
                     try Task.checkCancellation()
@@ -46,6 +47,19 @@ final class ReplySpeaker {
             guard !Task.isCancelled else { return }
             self?.finished()
         }
+    }
+
+    private func speech(_ sentence: String) async throws -> AVAudioPCMBuffer {
+        // The server's voice only knows English, and refuses text without a letter, such as "42".
+        let isEnglish = sentence.contains { $0.isASCII && $0.isLetter } && !sentence.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+        if let server, isEnglish, serverRests <= .now {
+            do { return try await server.speech(sentence) } catch {
+                try Task.checkCancellation()
+                report("voice server didn’t speak: \(error.localizedDescription)")
+                serverRests = .now + .seconds(60)
+            }
+        }
+        return try await SystemVoice.speech(sentence)
     }
 
     /// The user's words without the reply's, or nil when only the reply was heard.

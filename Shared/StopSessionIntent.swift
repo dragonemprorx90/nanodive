@@ -4,6 +4,7 @@ import Foundation
 
 extension Notification.Name {
     static let stardiveStopRequested = Notification.Name("stardive.stopRequested")
+    static let stardiveCameraRequested = Notification.Name("stardive.cameraRequested")
     static let stardiveCancelRequested = Notification.Name("stardive.cancelRequested")
 }
 
@@ -26,6 +27,18 @@ struct CancelConfirmationIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         NotificationCenter.default.post(name: .stardiveCancelRequested, object: nil)
+        return .result()
+    }
+}
+
+/// The camera button: opens OmniDive with the camera on, because iOS only lets an app in front start it.
+struct OpenCameraIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Show OmniDive Something"
+    static var isDiscoverable: Bool = false
+    static var openAppWhenRun: Bool = true
+
+    func perform() async throws -> some IntentResult {
+        NotificationCenter.default.post(name: .stardiveCameraRequested, object: nil)
         return .result()
     }
 }

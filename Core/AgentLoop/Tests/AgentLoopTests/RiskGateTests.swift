@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import XCTest
 import StardiveProtocol
 @testable import AgentLoop
@@ -14,6 +15,17 @@ final class RiskGateTests: XCTestCase {
                       "Trash", "Move to Trash", "Submit", "Transfer", "Publish", "Checkout"] {
             XCTAssertEqual(risk(ofTapping: "Button", label), "Tap \(label)", label)
         }
+    }
+
+    func testArabicControlsAreJudgedLikeEnglishOnes() {
+        for label in ["إرسال", "ارسال", "الدفع", "ادفع الآن", "تأكيد الشراء", "حَذف", "إزالة", "نشر", "إتمام الطلب", "ردّ"] {
+            XCTAssertEqual(risk(ofTapping: "Button", label), "Tap \(label)", label)
+        }
+        for label in ["بحث", "إلغاء", "تم", "الإعدادات", "المرسلة", "الردود", "طلباتي"] {
+            XCTAssertNil(risk(ofTapping: "Button", label), label)
+        }
+        XCTAssertNil(risk(ofTapping: "Key", "حذف"))
+        XCTAssertNil(risk(ofTapping: "TextField", "الرسالة"))
     }
 
     func testTheIdentifierIsCheckedWhenTheLabelSaysNothing() {

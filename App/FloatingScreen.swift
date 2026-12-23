@@ -17,6 +17,7 @@ final class FloatingScreen: NSObject {
     let view = LayerView()
     var level: Float = 0
     var phase = Phase.listening { didSet { if phase != oldValue { changed = true } } }
+    var warning: FloatingArtwork.Warning? { didSet { if warning != oldValue { changed = true } } }
     private var layer: AVSampleBufferDisplayLayer { view.layer as! AVSampleBufferDisplayLayer }
     private var window: AVPictureInPictureController?
     private var observers: [NSObjectProtocol] = []
@@ -37,10 +38,12 @@ final class FloatingScreen: NSObject {
         art.tint = eye.tint
         started = CACurrentMediaTime()
         let screen = UIScreen.main.bounds.size
-        // Even pixel sizes, as video wants.
-        art.size = CGSize(width: 360, height: (360 * screen.height / screen.width / 2).rounded() * 2)
+        // Square, so the eye fills it: a window shaped like the screen looks like a video and hides half of it.
+        art.size = CGSize(width: 360, height: 360)
+        art.screen = CGSize(width: 360, height: 360 * screen.height / screen.width)
         screenshot = nil
-        from = CGPoint(x: art.size.width / 2, y: art.size.height / 2)
+        warning = nil
+        from = CGPoint(x: art.screen.width / 2, y: art.screen.height / 2)
         to = from
         moved = -.infinity
         layer.videoGravity = .resizeAspect
@@ -77,15 +80,15 @@ final class FloatingScreen: NSObject {
 
     func show(_ look: Observation) {
         guard timer != nil, let jpeg = look.jpeg, let image = UIImage(data: jpeg) else { return }
-        // Decoded once at the window's size, not on every frame.
-        screenshot = image.preparingThumbnail(of: art.size) ?? image
+        // Decoded once, not on every frame.
+        screenshot = image.preparingForDisplay() ?? image
         changed = true
     }
 
     func perform(_ action: Action, on look: Observation) {
         guard timer != nil, let move = CursorMove(action, on: look) else { return }
         func place(_ point: (x: Double, y: Double)) -> CGPoint {
-            CGPoint(x: point.x / look.width * art.size.width, y: point.y / look.height * art.size.height)
+            CGPoint(x: point.x / look.width * art.screen.width, y: point.y / look.height * art.screen.height)
         }
         from = move.from.map(place) ?? position(at: CACurrentMediaTime())
         to = place(move.to)
@@ -108,7 +111,7 @@ final class FloatingScreen: NSObject {
         guard orb || changed || moving else { return }
         changed = false
         // Fades while the eye shows; the window with the cursor is drawn too seldom for that.
-        art.tint = art.tint.blended(with: phase == .listening ? art.eye.tint : UIColor(phase.color), orb ? 0.15 : 1)
+        art.tint = art.tint.blended(with: phase == .listening ? art.eye.tint : UIColor(phase.color(art.eye.theme)), orb ? 0.15 : 1)
         // The eye opens when a session starts.
         let shut = 1 - min(1, max(0, (now - started - 0.25) / 0.7))
         art.opened = 1 - shut * shut * shut
@@ -118,7 +121,9 @@ final class FloatingScreen: NSObject {
         // Turns faster the louder you talk.
         art.turn += min(now - art.time, 0.1) * (0.8 + Double(min(1, art.level)) * 6)
         art.time = now
+        art.fills = UIApplication.shared.applicationState != .active
         art.screenshot = orb ? nil : screenshot
+        art.warning = warning
         art.cursor = position(at: now)
         let ring = (now - moved - glide) / spread
         art.ripple = taps && (0...1).contains(ring) ? CGFloat(ring) : nil

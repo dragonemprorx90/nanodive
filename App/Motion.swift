@@ -7,7 +7,7 @@ struct LiveEye: View {
     var framesPerSecond = 30.0
     /// Radius of the iris as a share of the width.
     var share: CGFloat = 0.3
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.still) private var still
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / framesPerSecond, paused: still)) { timeline in
@@ -44,7 +44,7 @@ struct PressStyle: ButtonStyle {
 private struct Arrival: ViewModifier {
     let order: Int
     @State private var arrived = false
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.still) private var still
 
     func body(content: Content) -> some View {
         content
@@ -58,4 +58,23 @@ private struct Arrival: ViewModifier {
 
 extension View {
     func arrives(_ order: Int) -> some View { modifier(Arrival(order: order)) }
+}
+
+/// Holds pictures still when the user turned animations off, in Low Power Mode and with Reduce Motion.
+private struct MotionSettings: ViewModifier {
+    @AppStorage("animations") private var animations = true
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.still, !animations || reduced || savesPower)
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
+                savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+    }
+}
+
+extension View {
+    func followsMotionSettings() -> some View { modifier(MotionSettings()) }
 }

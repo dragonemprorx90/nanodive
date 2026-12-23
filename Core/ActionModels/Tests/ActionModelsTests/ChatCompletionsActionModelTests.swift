@@ -147,6 +147,30 @@ final class ChatCompletionsActionModelTests: XCTestCase {
         XCTAssertEqual((parts[1]["image_url"] as? [String: Any])?["url"] as? String, "data:image/jpeg;base64,/9j/2Q==")
     }
 
+    func testCameraPhotoFollowsTheScreenshot() throws {
+        var look = screen
+        XCTAssertFalse(ActionPrompt.userText(for: .init(instruction: "x", observation: look)).contains("Camera:"))
+        look.camera = Data([1, 2, 3])
+        let request = ModelRequest(instruction: "What is this?", observation: look)
+        XCTAssertTrue(ActionPrompt.userText(for: request).contains("Camera:"))
+
+        let messages = try XCTUnwrap(body(of: model().makeURLRequest(for: request))["messages"] as? [[String: Any]])
+        let parts = try XCTUnwrap(messages[1]["content"] as? [[String: Any]])
+        XCTAssertEqual(parts.map { $0["type"] as? String }, ["text", "image_url", "image_url"])
+        XCTAssertEqual((parts[2]["image_url"] as? [String: Any])?["url"] as? String, "data:image/jpeg;base64,AQID")
+
+        let claudeMessages = try XCTUnwrap(body(of: claude().makeURLRequest(for: request))["messages"] as? [[String: Any]])
+        let content = try XCTUnwrap(claudeMessages[0]["content"] as? [[String: Any]])
+        XCTAssertEqual(content.map { $0["type"] as? String }, ["image", "image", "text"])
+        XCTAssertEqual((content[1]["source"] as? [String: Any])?["data"] as? String, "AQID")
+    }
+
+    func testEarlierExchangesComeBeforeTheInstruction() {
+        let text = ActionPrompt.userText(for: .init(instruction: "and tomorrow?", observation: screen, earlier: [.init(said: "weather", answered: "Sunny")]))
+        XCTAssertTrue(text.hasPrefix("Earlier instructions"))
+        XCTAssertTrue(text.contains("- \"weather\" -> \"Sunny\"\nInstruction: and tomorrow?\n"))
+    }
+
     func testWithoutScreenshotTheUserContentIsText() throws {
         let request = ModelRequest(instruction: "Go home", observation: screen)
         let screenshotOff = try XCTUnwrap(body(of: model(sendsScreenshot: false).makeURLRequest(for: request))["messages"] as? [[String: Any]])
@@ -301,7 +325,15 @@ final class ChatCompletionsActionModelTests: XCTestCase {
         for try await event in claude().actions(for: .init(instruction: "x", observation: screen)) { events.append(event) }
         XCTAssertEqual(RecordedStreamTests.actions(in: events), [.tap(element: 1), .tapPoint(x: 376, y: 870)])
         XCTAssertEqual(RecordedStreamTests.timing(in: events)?.promptTokens, 1000)
+        XCTAssertEqual(RecordedStreamTests.timing(in: events)?.cacheReads, 900)
         XCTAssertEqual(RecordedStreamTests.timing(in: events)?.completionTokens, 12)
+    }
+
+    func testClaudeCostCountsCachedTokensAtTheirOwnPrice() {
+        let timing = ModelTiming(firstTokenMs: 0, firstActionMs: 0, totalMs: 0, promptTokens: 1_600_000, completionTokens: 100_000, cacheReads: 500_000, cacheWrites: 100_000)
+        XCTAssertEqual(ClaudeModel.opus.cost(of: timing), 4 + 0.5 + 0.1 + 2, accuracy: 1e-9)
+        XCTAssertEqual(ClaudeModel.sonnet.cost(of: timing), 2 + 0.25 + 0.05 + 1, accuracy: 1e-9)
+        XCTAssertEqual(ClaudeModel.haiku.cost(of: timing), 0.1 + 0.0125 + 0.005 + 0.05, accuracy: 1e-9)
     }
 
     func testClaudeStreamFailures() async {

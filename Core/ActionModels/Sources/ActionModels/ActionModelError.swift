@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 
 /// Why a hosted action model produced no complete reply.
@@ -24,7 +25,24 @@ public enum ActionModelError: Error, Equatable, LocalizedError {
         }
     }
 
+    /// What to do about it, in words fit to be shown and spoken.
     public var errorDescription: String? {
+        switch self {
+        case .rateLimited: "The AI service is limiting requests. Wait a moment, or check your limits in its console."
+        case .http(401, _), .http(403, _): "The AI service refused your API key. Check it in Settings."
+        case .http(402, _): "Your AI credit has run out. Add credit in the service’s console."
+        case .http(_, let message) where message.localizedCaseInsensitiveContains("credit balance"):
+            "Your AI credit has run out. Add credit in the service’s console."
+        case .http(let status, _) where status >= 500: "The AI service is having trouble right now. Try again in a moment."
+        case .http(_, let message): "The AI service refused the request: \(message)"
+        case .timedOut: "The AI took too long to answer. Try again."
+        case .network: "Can’t reach the AI service. Check your internet connection."
+        case .badReply: "The AI gave an answer I couldn’t use. Try saying it another way."
+        }
+    }
+
+    /// Exactly what happened, for the log.
+    public var technical: String {
         switch self {
         case .rateLimited(let retryAfter, let message):
             "Rate limited (HTTP 429)\(retryAfter.map { ", retry after \(Int($0.rounded(.up))) s" } ?? ""): \(message)"

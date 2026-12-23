@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import Foundation
 
 // The contract between Stardive's parts. Each part lives in its own package under Core/ and
@@ -44,6 +45,8 @@ public struct ScreenElement: Sendable, Equatable, Codable {
 public struct Observation: Sendable, Equatable {
     /// A JPEG of the whole screen at one pixel per point, or nil when no image was requested.
     public var jpeg: Data?
+    /// A photo from the phone's camera, taken with this look while the user has the camera on.
+    public var camera: Data?
     /// Screen size in points. Tap coordinates use this space.
     public var width: Double
     public var height: Double
@@ -90,6 +93,8 @@ public enum SwipeDirection: String, Sendable, Codable, CaseIterable {
 ///     wait <seconds>
 ///     confirm "<what>"          the next action is risky; the loop counts down first
 ///     say "<text>"              a short answer for the user
+///     remember "<fact>"         keep a lasting fact about the user
+///     forget "<fact>"           drop one
 ///     done "<few words>"        the instruction is complete
 public enum Action: Sendable, Equatable {
     case tap(element: Int)
@@ -102,12 +107,14 @@ public enum Action: Sendable, Equatable {
     case wait(seconds: Double)
     case confirm(what: String)
     case say(text: String)
+    case remember(fact: String)
+    case forget(fact: String)
     case done(summary: String)
 
-    /// Whether a `PhoneControl` performs this action. `confirm`, `say` and `done` are handled by the loop.
+    /// Whether a `PhoneControl` performs this action. The loop handles the others.
     public var touchesPhone: Bool {
         switch self {
-        case .confirm, .say, .done: false
+        case .confirm, .say, .remember, .forget, .done: false
         default: true
         }
     }
@@ -166,6 +173,17 @@ public struct CompletedStep: Sendable, Equatable {
     }
 }
 
+/// An earlier instruction and how it ended, so that "and tomorrow?" can be understood.
+public struct Exchange: Sendable, Equatable {
+    public var said: String
+    public var answered: String
+
+    public init(said: String, answered: String) {
+        self.said = said
+        self.answered = answered
+    }
+}
+
 public struct ModelRequest: Sendable {
     /// What the user asked for, with any later corrections appended on new lines.
     public var instruction: String
@@ -175,12 +193,18 @@ public struct ModelRequest: Sendable {
     /// True while the user is still speaking: `instruction` then ends with their words so far,
     /// cut off mid-sentence, and the model is asked again as they say more.
     public var sentenceUnfinished: Bool
+    /// Instructions finished a little earlier, oldest first.
+    public var earlier: [Exchange]
+    /// Lasting facts about the user, from earlier sessions too.
+    public var known: [String]
 
-    public init(instruction: String, observation: Observation, history: [CompletedStep] = [], sentenceUnfinished: Bool = false) {
+    public init(instruction: String, observation: Observation, history: [CompletedStep] = [], sentenceUnfinished: Bool = false, earlier: [Exchange] = [], known: [String] = []) {
         self.instruction = instruction
         self.observation = observation
         self.history = history
         self.sentenceUnfinished = sentenceUnfinished
+        self.earlier = earlier
+        self.known = known
     }
 }
 
@@ -192,13 +216,18 @@ public struct ModelTiming: Sendable, Equatable {
     public var totalMs: Double
     public var promptTokens: Int
     public var completionTokens: Int
+    /// The parts of `promptTokens` read from and written to the endpoint's cache, which have their own prices.
+    public var cacheReads: Int
+    public var cacheWrites: Int
 
-    public init(firstTokenMs: Double, firstActionMs: Double, totalMs: Double, promptTokens: Int = 0, completionTokens: Int = 0) {
+    public init(firstTokenMs: Double, firstActionMs: Double, totalMs: Double, promptTokens: Int = 0, completionTokens: Int = 0, cacheReads: Int = 0, cacheWrites: Int = 0) {
         self.firstTokenMs = firstTokenMs
         self.firstActionMs = firstActionMs
         self.totalMs = totalMs
         self.promptTokens = promptTokens
         self.completionTokens = completionTokens
+        self.cacheReads = cacheReads
+        self.cacheWrites = cacheWrites
     }
 }
 
@@ -226,6 +255,8 @@ public enum SpeechEvent: Sendable, Equatable {
     case partial(String)
     /// A finished utterance.
     case utterance(String)
+    /// A recording ran on without a pause and was dropped; recognition goes on.
+    case tooLong
     /// Recognition stopped working; the text says why.
     case failed(String)
 }

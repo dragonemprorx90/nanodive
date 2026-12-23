@@ -21,6 +21,15 @@ struct EyeStyle: Identifiable, Equatable {
     var cursor: CGFloat = 0.34
     let paint: (EyeBrush) -> Void
 
+    var theme: Theme {
+        func shade(_ color: UIColor) -> Theme.Shade {
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+            color.getRed(&red, green: &green, blue: &blue, alpha: nil)
+            return .init(red: red, green: green, blue: blue)
+        }
+        return Theme(main: shade(tint).readable, second: shade(ripples))
+    }
+
     static func == (one: EyeStyle, other: EyeStyle) -> Bool { one.id == other.id }
 
     static func named(_ id: String?) -> EyeStyle { all.first { $0.id == id } ?? all[0] }
@@ -226,5 +235,13 @@ struct EyeBrush {
             default: path.closeSubpath()
             }
         }
+    }
+}
+
+extension EyeStyle {
+    /// The eyes whose name or group holds every word of `search`; all of them for an empty search.
+    static func matching(_ search: String) -> [EyeStyle] {
+        let words = search.split(whereSeparator: \.isWhitespace)
+        return all.filter { eye in words.allSatisfy { "\(eye.title) \(eye.group.rawValue)".localizedStandardContains($0) } }
     }
 }

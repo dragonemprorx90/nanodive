@@ -102,8 +102,21 @@ final class AudioInputMonitorTests: XCTestCase {
         let monitor = input.monitor()
         defer { monitor.stop() }
         input.center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(input.events, ["pause", "resume", "error"])
+        try await Task.sleep(for: .milliseconds(3300))
+        XCTAssertEqual(input.events, ["pause", "resume", "resume", "resume", "error"])
+    }
+
+    func testMicrophoneThatIsBusyAtFirstComesBack() async throws {
+        let input = Input()
+        input.refuse = true
+        let monitor = input.monitor()
+        defer { monitor.stop() }
+        input.changeRoute()
+        try await Task.sleep(for: .milliseconds(500))
+        input.refuse = false
+        try await Task.sleep(for: .milliseconds(800))
+        XCTAssertEqual(input.events, ["pause", "resume", "resume"])
+        XCTAssertFalse(monitor.paused)
     }
 
     func testWatchdogRetriesOnceUntilBuffersMoveAgain() async throws {

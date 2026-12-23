@@ -135,14 +135,14 @@ extension EyeStyle {
     ]
 
     private static let mangekyo = [
-        EyeStyle(id: "itachi", title: "Itachi", group: .mangekyo) { b in
+        EyeStyle(id: "itachi", title: "Itachi", group: .mangekyo, ripples: rgb(1, 0.45, 0.1)) { b in
             b.sharingan()
             // Amaterasu: black flames.
             b.flames(ink, strength: 0.8)
             b.fold(3, start: "M18 -99", side: "C-4 -72 -2 -45 30 -25 C70 -4 90 28 77 65", ink)
             b.disc(14, red)
         },
-        EyeStyle(id: "obito", title: "Obito & Kakashi", group: .mangekyo) { b in
+        EyeStyle(id: "obito", title: "Obito & Kakashi", group: .mangekyo, ripples: rgb(0.3, 0.75, 0.95)) { b in
             b.sharingan()
             // Kamui.
             b.vortex(rgb(0.20, 0.01, 0.03, 0.7))
@@ -150,7 +150,7 @@ extension EyeStyle {
             b.disc(33, ink)
             b.disc(20, red)
         },
-        EyeStyle(id: "madara", title: "Madara", group: .mangekyo) { b in
+        EyeStyle(id: "madara", title: "Madara", group: .mangekyo, ripples: rgb(0.25, 0.45, 1)) { b in
             // Susanoo.
             b.sharingan(pupil: 20); b.madara(); b.flames(rgb(0.25, 0.50, 1))
         },
@@ -158,7 +158,7 @@ extension EyeStyle {
             b.sharingan(); b.flames(rgb(1, 0.55, 0.15), strength: 0.6); b.disc(68, ink); b.spokes(from: 0); b.disc(13 + 3 * b.wave(2.4) + 14 * b.level, red)
         },
         EyeStyle(id: "sasuke", title: "Sasuke", group: .mangekyo) { b in b.sasuke(); b.flames(ink, strength: 0.8); b.flames(rgb(0.60, 0.25, 1), strength: 0.35) },
-        EyeStyle(id: "shisui", title: "Shisui", group: .mangekyo, cursor: 0.26) { b in
+        EyeStyle(id: "shisui", title: "Shisui", group: .mangekyo, ripples: rgb(0.2, 0.85, 0.4), cursor: 0.26) { b in
             b.sharingan()
             b.fold(4, start: "M17 -99", side: "L10 -57 Q58 -34 99 17", ink)
             b.flames(rgb(0.20, 0.90, 0.45))
@@ -240,7 +240,7 @@ extension EyeStyle {
     ]
 
     private static let eternal = [
-        EyeStyle(id: "madaraEternal", title: "Madara", group: .eternal) { b in
+        EyeStyle(id: "madaraEternal", title: "Madara", group: .eternal, ripples: rgb(0.25, 0.45, 1)) { b in
             b.sharingan(pupil: 20); b.turned(0.5) { b.spokes(from: 60) }; b.madara(); b.flames(rgb(0.25, 0.50, 1), strength: 0.6)
         },
         EyeStyle(id: "sasukeEternal", title: "Sasuke", group: .eternal) { b in

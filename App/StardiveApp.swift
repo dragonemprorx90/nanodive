@@ -16,8 +16,12 @@ struct StardiveApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(session)
+                .followsMotionSettings()
                 .preferredColorScheme(.dark)
-                .tint(.crimson)
+                .tint(session.eye.theme.accent)
+                .environment(\.theme, session.eye.theme)
+                // From the Talk widget. No link scheme is registered, so nothing else can open this.
+                .onOpenURL { link in if link.host() == "talk" { Task { await session.talk() } } }
         }
     }
 }
@@ -48,6 +52,22 @@ struct ToggleSessionIntent: AppIntent {
     }
 }
 
+/// For Shortcuts and automations: runs one command, starting OmniDive when it is off.
+struct AskIntent: AppIntent {
+    static var title: LocalizedStringResource = "Ask OmniDive"
+    static var description = IntentDescription("Tell OmniDive what to do, as if you had said it.")
+    static var parameterSummary: some ParameterSummary { Summary("Ask OmniDive to \(\.$command)") }
+
+    @Parameter(title: "Command", requestValueDialog: "What should OmniDive do?")
+    var command: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await SessionController.shared.ask(command.trimmingCharacters(in: .whitespacesAndNewlines))
+        return .result()
+    }
+}
+
 struct StardiveShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -61,6 +81,12 @@ struct StardiveShortcuts: AppShortcutsProvider {
             phrases: ["Toggle \(.applicationName)"],
             shortTitle: "Toggle OmniDive",
             systemImageName: "power"
+        )
+        AppShortcut(
+            intent: AskIntent(),
+            phrases: ["Ask \(.applicationName)"],
+            shortTitle: "Ask OmniDive",
+            systemImageName: "bubble.left.fill"
         )
     }
 }

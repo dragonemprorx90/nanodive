@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import AVFoundation
 import Speech
 
@@ -23,10 +24,32 @@ final class SpeechPipeline {
     /// Called on the main queue once per finished utterance.
     var onUtterance: ((String) -> Void)?
 
+    /// Called on the main queue, after stopping, when recognition can't work: dictation is off, or the
+    /// language needs a connection that isn't there.
+    var onFailure: ((String) -> Void)?
+
+    /// A long silence also ends in an error, but late. Only errors that come at once, one after another, count.
+    struct FailureStreak {
+        private var count = 0
+        mutating func add(after seconds: TimeInterval) -> Bool {
+            count = seconds < 1 ? count + 1 : 0
+            return count >= 5
+        }
+        mutating func reset() { count = 0 }
+    }
+
     /// Seconds without a transcript change that end an utterance.
     var endpointSilence: TimeInterval = 0.7
 
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    /// Apple Speech listens for one language at a time.
+    enum Language: String, CaseIterable {
+        case english = "en-US", arabic = "ar-SA"
+        static let setting = "appleSpeechLanguage"
+        var title: String { self == .english ? "English" : "العربية" }
+    }
+
+    private let recognizer = SFSpeechRecognizer(
+        locale: Locale(identifier: UserDefaults.standard.string(forKey: Language.setting) ?? Language.english.rawValue))
     private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
 
@@ -35,6 +58,8 @@ final class SpeechPipeline {
     private var current = ""
     private var endpoint: DispatchWorkItem?
     private var running = false
+    private var began = Date()
+    private var streak = FailureStreak()
     private(set) var onDevice = false
     private(set) var restarts = 0
     private(set) var lastError = ""
@@ -83,6 +108,7 @@ final class SpeechPipeline {
         self.request = request
         lock.unlock()
 
+        began = Date()
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             DispatchQueue.main.async {
                 self?.handle(result: result, error: error, for: request)
@@ -109,6 +135,7 @@ final class SpeechPipeline {
         if let result {
             let text = result.bestTranscription.formattedString
             if text != current {
+                streak.reset()
                 current = text
                 onPartial?(text)
                 scheduleEndpoint()
@@ -121,6 +148,11 @@ final class SpeechPipeline {
         if let error {
             // Long silences end a task with an error; start a fresh one.
             lastError = (error as NSError).localizedDescription
+            if streak.add(after: Date().timeIntervalSince(began)) {
+                stop()
+                onFailure?("Apple Speech isn’t working. Check your connection and that Dictation is on in Settings › General › Keyboard, or choose another voice input. (\(lastError))")
+                return
+            }
             finishUtterance(restartAfter: 0.3)
         }
     }

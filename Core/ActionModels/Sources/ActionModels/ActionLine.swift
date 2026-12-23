@@ -13,7 +13,7 @@ public enum ActionLine {
     /// Parses one line of model output, or returns nil when the line is not an action.
     ///
     /// Arguments: `tap` takes an element number of at least 1, or two numbers, which make it a
-    /// point tap; `type` requires quoted text; `open`, `confirm`, `say` and `done` take quoted or
+    /// point tap; `type` requires quoted text; `open`, `confirm`, `say`, `remember`, `forget` and `done` take quoted or
     /// bare text; `done` and `confirm` may have none; `wait` takes seconds, optionally followed by
     /// "s" or "seconds", and means 1 second when bare.
     public static func parse(_ line: String) -> Action? {
@@ -36,6 +36,8 @@ public enum ActionLine {
         case "wait": return wait(argument)
         case "confirm": return textArgument(argument).map { .confirm(what: $0) }
         case "say": return textArgument(argument).flatMap { $0.isEmpty ? nil : .say(text: $0) }
+        case "remember": return textArgument(argument).flatMap { $0.isEmpty ? nil : .remember(fact: $0) }
+        case "forget": return textArgument(argument).flatMap { $0.isEmpty ? nil : .forget(fact: $0) }
         case "done": return textArgument(argument).map { .done(summary: $0) }
         default: return nil
         }
@@ -54,6 +56,8 @@ public enum ActionLine {
         case .wait(let seconds): "wait \(number(seconds))"
         case .confirm(let what): "confirm \(quote(what))"
         case .say(let text): "say \(quote(text))"
+        case .remember(let fact): "remember \(quote(fact))"
+        case .forget(let fact): "forget \(quote(fact))"
         case .done(let summary): summary.isEmpty ? "done" : "done \(quote(summary))"
         }
     }

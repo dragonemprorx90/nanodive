@@ -45,6 +45,8 @@ extension Action {
         case .wait: "Waiting"
         case .confirm: "Confirming"
         case .say: "Answering"
+        case .remember: "Remembering"
+        case .forget: "Forgetting"
         case .done: "Done"
         }
     }
@@ -55,6 +57,13 @@ extension AgentStatus {
     public var isReply: Bool {
         phase == .error || (phase == .acting && label == Action.say(text: "").statusLabel)
             || (phase == .done && label == Self.done("").label)
+    }
+
+    /// For the chat, when something about the user was just learned or dropped.
+    public var memoryNote: String? {
+        guard phase == .acting else { return nil }
+        if label == Action.remember(fact: "").statusLabel { return "Remembered: \(detail)" }
+        return label == Action.forget(fact: "").statusLabel ? "Forgot: \(detail)" : nil
     }
 
     static let listening = AgentStatus(phase: .listening, label: "Listening")

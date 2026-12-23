@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import XCTest
 import StardiveProtocol
 @testable import ActionModels
@@ -33,6 +34,29 @@ final class RetryingActionModelTests: XCTestCase {
             await assertThrows(RetryingActionModel(model), error)
             XCTAssertEqual(model.calls, 1, "\(error)")
         }
+    }
+
+    func testAShortOutageIsWaitedOutOnce() async throws {
+        for error in [ActionModelError.network("lost"), .http(status: 529, message: "Overloaded"), .rateLimited(retryAfter: nil, message: "slow down")] {
+            let model = FakeModel(.fail([], error), .events(reply))
+            let events = try await collect(RetryingActionModel(model, retriesOutages: true, pause: .zero))
+            XCTAssertEqual(events, reply, "\(error)")
+        }
+        for error in [ActionModelError.http(status: 401, message: "invalid x-api-key"), .timedOut(seconds: 10), .rateLimited(retryAfter: 60, message: "slow down")] {
+            let model = FakeModel(.fail([], error), .events(reply))
+            await assertThrows(RetryingActionModel(model, retriesOutages: true, pause: .zero), error)
+            XCTAssertEqual(model.calls, 1, "\(error)")
+        }
+        let acted = FakeModel(.fail([.action(.tap(element: 1))], ActionModelError.network("lost")), .events(reply))
+        await assertThrows(RetryingActionModel(acted, retriesOutages: true, pause: .zero), .network("lost"))
+        XCTAssertEqual(acted.calls, 1, "the action may already have run")
+    }
+
+    func testFailuresSayWhatToDo() {
+        XCTAssertEqual(ActionModelError.http(status: 400, message: "Your credit balance is too low to access the Claude API.").errorDescription,
+                       "Your AI credit has run out. Add credit in the service’s console.")
+        XCTAssertEqual(ActionModelError.http(status: 401, message: "invalid x-api-key").errorDescription, "The AI service refused your API key. Check it in Settings.")
+        XCTAssertEqual(ActionModelError.http(status: 401, message: "invalid x-api-key").technical, "HTTP 401: invalid x-api-key")
     }
 
     func testAFailureAfterAnActionIsNotRetried() async {

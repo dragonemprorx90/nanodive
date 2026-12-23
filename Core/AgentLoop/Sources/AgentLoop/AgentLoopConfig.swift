@@ -36,6 +36,9 @@ public struct AgentLoopConfig: Sendable {
     /// phone together. Only spent while the screen is still as the model saw it.
     public var tapGatherPause: TimeInterval
 
+    /// What is known about the user and was asked lately. Kept by the app between sessions.
+    public var memory: LongMemory
+
     public init(
         maxActions: Int = 25,
         maxModelCalls: Int = 12,
@@ -48,7 +51,8 @@ public struct AgentLoopConfig: Sendable {
         maxEarlyModelCalls: Int = 8,
         earlyLookLifetime: TimeInterval = 2,
         maxTapsTogether: Int = 8,
-        tapGatherPause: TimeInterval = 0.04
+        tapGatherPause: TimeInterval = 0.04,
+        memory: LongMemory = LongMemory()
     ) {
         self.maxActions = maxActions
         self.maxModelCalls = maxModelCalls
@@ -62,5 +66,6 @@ public struct AgentLoopConfig: Sendable {
         self.earlyLookLifetime = earlyLookLifetime
         self.maxTapsTogether = maxTapsTogether
         self.tapGatherPause = tapGatherPause
+        self.memory = memory
     }
 }

@@ -16,6 +16,8 @@ P=$(mktemp -d); trap 'rm -r "$P"' EXIT
 mkdir -p "$P/Payload" dist
 cp -R build/Release-iphoneos/Stardive.app "$P/Payload/"
 cp LICENSE NOTICE "$P/Payload/Stardive.app/"
+# The debug table names folders of this computer.
+xcrun strip -S "$P/Payload/Stardive.app/Stardive" "$P"/Payload/Stardive.app/PlugIns/*.appex/StardiveWidgets
 (cd "$P" && zip -qry OmniDive.ipa Payload && unzip -tq OmniDive.ipa)
 mv "$P/OmniDive.ipa" dist/OmniDive.ipa
 python3 -I tools/source.py dist/OmniDive.ipa "$P/Payload/Stardive.app" "$REPO" "$NOTES"

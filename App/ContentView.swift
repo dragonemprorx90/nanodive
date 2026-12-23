@@ -3,9 +3,14 @@ import SonioxSpeech
 import SwiftUI
 
 struct ContentView: View {
+    @Environment(\.theme) private var theme
     @EnvironmentObject private var session: SessionController
     @State private var showingSettings = false
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.still) private var still
+    @Environment(\.scenePhase) private var scene
+    @State private var setup: [String]?
+    @State private var checks = 0
+    @AppStorage(QuickCommands.setting) private var quick = QuickCommands(rawValue: "")
 
     var body: some View {
         VStack(spacing: 24) {
@@ -50,12 +55,33 @@ struct ContentView: View {
                         .disabled(!session.canConfigure)
                         .arrives(4)
 
-                    ForEach(Array(session.utterances.enumerated()), id: \.offset) { _, text in
-                        Text(text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    // "Ready" makes room for the chat.
+                    if let setup, session.canConfigure, !setup.isEmpty || session.conversation.isEmpty {
+                        SetupCard(problems: setup) { checks += 1 }
+                            .transition(.scale(scale: 0.95).combined(with: .opacity))
+                    }
+
+                    ForEach(Array(session.conversation.enumerated()), id: \.offset) { _, line in
+                        Text(line.text)
                             .padding(12)
-                            .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
+                            .background(line.isReply ? theme.glow.opacity(0.35) : theme.card, in: RoundedRectangle(cornerRadius: 12))
+                            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12))
+                            .contextMenu {
+                                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text }
+                                if !line.isReply {
+                                    Button("Keep as Quick Command", systemImage: "bolt") { quick.add(line.text) }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: line.isReply ? .leading : .trailing)
+                            .accessibilityLabel((line.isReply ? "OmniDive: " : "You: ") + line.text)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if !session.conversation.isEmpty, session.canConfigure {
+                        Button("Clear chat", systemImage: "trash") { session.clearChat() }
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .accessibilityIdentifier("clear-chat")
                     }
                     if session.isRunning, !session.heard.isEmpty, session.heard != session.utterances.last {
                         Text(session.heard)
@@ -66,6 +92,9 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 20)
             }
+            // The chat is kept: open it at its end, but start a short one at the top.
+            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(.top, for: .alignment)
 
             if !session.problem.isEmpty {
                 Text(session.problem)
@@ -74,6 +103,12 @@ struct ContentView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
+
+            if !quick.all.isEmpty {
+                QuickCommandRow(commands: $quick) { command in Task { await session.start(with: command) } }
+                    .disabled(!session.canConfigure)
+                    .padding(.vertical, -8)
             }
 
             Button {
@@ -85,12 +120,12 @@ struct ContentView: View {
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !still)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(theme.ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
-                    .background(LinearGradient(colors: [.crimson, .magenta], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                    .background(LinearGradient(colors: [theme.accent, theme.blend], startPoint: .leading, endPoint: .trailing), in: Capsule())
                     .phaseAnimator(still ? [0.35] : [0.25, 0.7]) { button, glow in
-                        button.shadow(color: .crimson.opacity(glow), radius: 10 + glow * 14)
+                        button.shadow(color: theme.accent.opacity(glow), radius: 10 + glow * 14)
                     } animation: { _ in .easeInOut(duration: 1.4) }
             }
             .buttonStyle(PressStyle())
@@ -100,8 +135,10 @@ struct ContentView: View {
             .padding(.bottom, 24)
             .arrives(5)
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: session.utterances)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: session.conversation)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: setup)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: session.problem)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: quick)
         .animation(.spring(response: 0.5, dampingFraction: 0.65), value: session.eye)
         .background(Backdrop())
         .accessibilityHidden(showingSettings)
@@ -113,14 +150,53 @@ struct ContentView: View {
         .onChange(of: session.canConfigure) { _, idle in
             if !idle { showingSettings = false }
         }
+        .task(id: checkID) {
+            guard scene == .active, session.canConfigure, !showingSettings else { return }
+            let found = await session.setupProblems()
+            if !Task.isCancelled { setup = found }
+        }
         .onChange(of: session.actionChoice) { session.settingsDidChange() }
         .onChange(of: session.voiceChoice) { session.settingsDidChange() }
+    }
+
+    /// Checked again whenever one of these changes, such as on coming back from the runner app.
+    private var checkID: String {
+        "\(scene) \(session.canConfigure) \(showingSettings) \(session.actionChoice.rawValue) \(session.voiceChoice.rawValue) \(checks)"
     }
 
     private var buttonTitle: String {
         if session.isStarting { return "Cancel" }
         if session.isStopping { return "Stopping…" }
         return session.isRunning ? "Stop" : "Talk"
+    }
+}
+
+/// Says what is missing before the user talks to an app that can't act.
+private struct SetupCard: View {
+    @Environment(\.theme) private var theme
+    let problems: [String]
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if problems.isEmpty {
+                Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            } else {
+                ForEach(problems, id: \.self) { problem in
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button("Check Again", systemImage: "arrow.clockwise", action: retry)
+                    .frame(minHeight: 44)
+            }
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(theme.card, in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityIdentifier("setup")
     }
 }
 
@@ -136,7 +212,9 @@ private struct GlassButton: ViewModifier {
 }
 
 struct ModelPickers: View {
+    @Environment(\.theme) private var theme
     @EnvironmentObject private var session: SessionController
+    @AppStorage(SpeechPipeline.Language.setting) private var language = SpeechPipeline.Language.english
     @State private var showingActions = false
 
     private var actionTitle: String {
@@ -195,12 +273,25 @@ struct ModelPickers: View {
                     Label("Voice input", systemImage: "waveform")
                 }
                 .frame(minHeight: 48)
+                if usesAppleSpeech {
+                    Divider()
+                    LabeledContent {
+                        Picker("Spoken language", selection: $language) {
+                            ForEach(SpeechPipeline.Language.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                        .accessibilityIdentifier("spoken-language")
+                    } label: {
+                        Label("Spoken language", systemImage: "globe")
+                    }
+                    .frame(minHeight: 48)
+                }
             }
             .pickerStyle(.menu)
             .buttonStyle(.borderless)
             .padding(.leading, 16)
             .padding(.trailing, 8)
-            .background(Color.card, in: RoundedRectangle(cornerRadius: 16))
+            .background(theme.card, in: RoundedRectangle(cornerRadius: 16))
 
             Text(hint)
                 .contentTransition(.opacity)
@@ -216,6 +307,10 @@ struct ModelPickers: View {
             let choice = VoiceChoice.openRouter(model)
             Text(choice.title).tag(choice)
         }
+    }
+
+    private var usesAppleSpeech: Bool {
+        session.voiceChoice == .apple || (session.voiceChoice == .automatic && SecretStore.get(.soniox) == nil)
     }
 
     private var hint: String {
@@ -234,6 +329,7 @@ struct ModelPickers: View {
 }
 
 private struct LevelBar: View {
+    @Environment(\.theme) private var theme
     let level: Float
 
     var body: some View {
@@ -241,7 +337,7 @@ private struct LevelBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.12))
                 Capsule()
-                    .fill(LinearGradient(colors: [.violet, .crimson], startPoint: .leading, endPoint: .trailing))
+                    .fill(LinearGradient(colors: [theme.glow, theme.accent], startPoint: .leading, endPoint: .trailing))
                     .frame(width: max(6, proxy.size.width * CGFloat(level)))
                     .animation(.linear(duration: 0.1), value: level)
             }

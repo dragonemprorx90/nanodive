@@ -8,6 +8,7 @@ import WidgetKit
 struct StardiveWidgetsBundle: WidgetBundle {
     var body: some Widget {
         StardiveLiveActivity()
+        TalkWidget()
     }
 }
 
@@ -21,7 +22,7 @@ struct StardiveLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    PhaseIcon(phase: context.state.phase)
+                    PhaseIcon(state: context.state)
                         .font(.title2)
                         .padding(.leading, 6)
                 }
@@ -31,7 +32,7 @@ struct StardiveLiveActivity: Widget {
                         .lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    SessionButton(state: context.state)
+                    SessionButton(state: context.state, narrow: true)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     Text(context.state.heard.isEmpty ? "Say what you want done." : context.state.heard)
@@ -42,26 +43,26 @@ struct StardiveLiveActivity: Widget {
                         .padding(.horizontal, 6)
                 }
             } compactLeading: {
-                PhaseIcon(phase: context.state.phase)
+                PhaseIcon(state: context.state)
             } compactTrailing: {
                 Text(context.state.countdown.map { "\(context.state.label) \($0)" } ?? context.state.label)
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                     .frame(maxWidth: 92)
             } minimal: {
-                PhaseIcon(phase: context.state.phase)
+                PhaseIcon(state: context.state)
             }
-            .keylineTint(context.state.phase.color)
+            .keylineTint(context.state.phase.color(context.state.theme))
         }
     }
 }
 
 private struct PhaseIcon: View {
-    let phase: StardiveActivityAttributes.Phase
+    let state: StardiveActivityAttributes.ContentState
 
     var body: some View {
-        Image(systemName: phase.symbol)
-            .foregroundStyle(phase.color)
+        Image(systemName: state.phase.symbol)
+            .foregroundStyle(state.phase.color(state.theme))
             .contentTransition(.symbolEffect(.replace))
     }
 }
@@ -69,6 +70,8 @@ private struct PhaseIcon: View {
 /// Cancel while a risky action counts down; otherwise Stop, which ends the session.
 private struct SessionButton: View {
     let state: StardiveActivityAttributes.ContentState
+    /// Beside the camera cutout there is no room for the word.
+    var narrow = false
 
     var body: some View {
         if let seconds = state.countdown {
@@ -78,11 +81,22 @@ private struct SessionButton: View {
             }
             .tint(.orange)
         } else {
-            Button(intent: StopSessionIntent()) {
-                Label("Stop", systemImage: "stop.fill")
-                    .font(.caption.weight(.semibold))
+            HStack(spacing: 6) {
+                Button(intent: OpenCameraIntent()) {
+                    Label("Camera", systemImage: "camera.fill")
+                        .labelStyle(.iconOnly)
+                        .font(.caption.weight(.semibold))
+                }
+                .tint(state.theme.glow)
+                Button(intent: StopSessionIntent()) {
+                    if narrow {
+                        Label("Stop", systemImage: "stop.fill").labelStyle(.iconOnly).font(.caption.weight(.semibold))
+                    } else {
+                        Label("Stop", systemImage: "stop.fill").font(.caption.weight(.semibold))
+                    }
+                }
+                .tint(state.theme.accent)
             }
-            .tint(.crimson)
         }
     }
 }
@@ -92,7 +106,7 @@ private struct ExpandedCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            PhaseIcon(phase: state.phase)
+            PhaseIcon(state: state)
                 .font(.title2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.label)

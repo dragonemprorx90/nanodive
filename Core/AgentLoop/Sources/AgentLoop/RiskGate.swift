@@ -1,3 +1,5 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
+import Foundation
 import StardiveProtocol
 
 /// The deterministic check, outside the model, for actions that send, post, pay, buy or delete.
@@ -22,6 +24,9 @@ import StardiveProtocol
 /// A search field on a screen with none of those is not flagged, so ordinary searches run
 /// without a countdown. Where Return only adds a line (iMessage) the countdown is a false alarm
 /// that costs three seconds; that is the side this gate errs on.
+///
+/// Arabic names are read too. They are compared without hamzas, vowel marks and a leading "the",
+/// so the lists hold that plain form: "ارسال" for "إرسال".
 enum RiskGate {
     /// What is about to happen, when `action` needs a countdown; nil when it does not.
     static func risk(of action: Action, in observation: Observation) -> String? {
@@ -49,14 +54,18 @@ enum RiskGate {
         ["send"], ["resend"], ["post"], ["repost"], ["reply"], ["tweet"], ["retweet"], ["publish"], ["submit"],
         ["pay"], ["buy"], ["purchase"], ["subscribe"], ["donate"], ["checkout"], ["transfer"], ["confirm"],
         ["place", "order"], ["order", "now"], ["complete", "order"],
+        ["ارسال"], ["ارسل"], ["نشر"], ["انشر"], ["رد"], ["دفع"], ["ادفع"], ["شراء"], ["اشتر"], ["اشتري"], ["تاكيد"],
+        ["اشتراك"], ["اشترك"], ["تبرع"], ["تحويل"], ["تقديم"], ["اطلب"], ["اتمام", "طلب"],
     ]
 
     /// Words that name destroying something.
-    private static let deleting: [[String]] = [["delete"], ["remove"], ["erase"], ["trash"]]
+    private static let deleting: [[String]] = [["delete"], ["remove"], ["erase"], ["trash"],
+                                              ["حذف"], ["احذف"], ["ازالة"], ["مسح"], ["امسح"]]
 
     /// Words in a text field's name that mark it as a message or comment box.
     private static let messaging: [[String]] = [
         ["message"], ["imessage"], ["reply"], ["comment"], ["chat"], ["send"], ["post"], ["tweet"],
+        ["رسالة"], ["رد"], ["تعليق"], ["دردشة"], ["ارسال"],
     ]
 
     private static func isNeverRisky(_ element: ScreenElement) -> Bool {
@@ -102,6 +111,11 @@ enum RiskGate {
             previousWasLowercase = character.isLowercase
         }
         if !current.isEmpty { words.append(current) }
-        return words
+        return words.map(plainArabic)
+    }
+
+    private static func plainArabic(_ word: String) -> String {
+        let plain = word.withoutArabicMarks
+        return plain.hasPrefix("ال") && plain.count > 4 ? String(plain.dropFirst(2)) : plain
     }
 }

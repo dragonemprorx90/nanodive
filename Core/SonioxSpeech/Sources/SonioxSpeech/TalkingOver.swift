@@ -3,7 +3,7 @@ import Foundation
 /// Drops the app's own spoken reply from what the microphone heard, for what echo cancelling lets through.
 /// shortcut: a command that repeats three or more words of a reply just spoken is taken for echo; say it again after the reply.
 public enum EchoFilter {
-    private static let halts: Set = ["stop", "cancel", "nevermind", "توقف", "وقف", "قف", "الغ", "إلغاء"]
+    private static let halts: Set = ["stop", "cancel", "nevermind", "توقف", "وقف", "قف", "الغ", "الغاء", "خلاص"]
 
     /// The user's own words in `heard`, or nil when all of it was the app speaking `spoken`.
     public static func clean(_ heard: String, spoken: String) -> String? {
@@ -31,7 +31,10 @@ public enum EchoFilter {
     }
 
     private static func word(_ token: Substring) -> String {
-        String(token.lowercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains))
+        // Without accents, hamzas and vowel marks, which a recognizer may write differently from the reply.
+        String(String.UnicodeScalarView(token.lowercased().decomposedStringWithCanonicalMapping.unicodeScalars.filter {
+            CharacterSet.alphanumerics.contains($0) && $0.properties.generalCategory != .nonspacingMark
+        }))
     }
 }
 

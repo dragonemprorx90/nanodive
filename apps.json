@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.3.0",
+          "buildVersion": "15",
+          "date": "2026-12-23T02:07:00Z",
+          "localizedDescription": "OmniDive now learns about you and keeps your chat: tell it what to remember, and see or delete it in Settings. Birds and background noise are no longer taken for commands on the voice server. The floating window is a small square. Each eye colours the whole app. A camera so OmniDive sees what you see. Quick commands, Arabic, a Talk widget, Ask OmniDive in Shortcuts, Claude cost, recent problems and a backup voice.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.3.0/OmniDive.ipa",
+          "size": 5767942,
+          "sha256": "72d546942b2df632d5f4c09499b2a510861b3246cc8d188cfa8ce99f395e70a3",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.1",
           "buildVersion": "10",
           "date": "2026-12-22T21:11:48Z",
@@ -40,6 +50,7 @@
       "appPermissions": {
         "entitlements": [],
         "privacy": {
+          "NSCameraUsageDescription": "OmniDive looks through the camera only while you turn it on, to answer questions about what it sees.",
           "NSMicrophoneUsageDescription": "OmniDive listens for your spoken instructions while a session is running.",
           "NSSpeechRecognitionUsageDescription": "OmniDive turns your speech into instructions on this iPhone."
         }

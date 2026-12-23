@@ -21,6 +21,11 @@ public struct VoiceServer: Sendable, Equatable {
     /// Answers 200 only for the right key.
     public func healthRequest() -> URLRequest { request("health") }
 
+    /// The first request after a quiet spell takes seconds longer. A moment of silence takes that wait instead of a command.
+    public func wake() async {
+        _ = try? await URLSession.shared.data(for: transcription(of: CommandAudio.silence()))
+    }
+
     func transcription(of wav: Data) -> URLRequest {
         var request = request("hear")
         request.httpMethod = "POST"
@@ -33,11 +38,26 @@ public struct VoiceServer: Sendable, Equatable {
     public static let speechFormat = AVAudioFormat(standardFormatWithSampleRate: 21_120, channels: 1)!
 
     public static func sentences(_ text: String) -> [String] {
+        // Voices read emoji out by name.
+        let text = String(text.filter { character in
+            !character.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }
+        })
         var found: [String] = []
         text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { sentence, _, _, _ in
-            if let sentence = sentence?.trimmingCharacters(in: .whitespacesAndNewlines), !sentence.isEmpty { found.append(sentence) }
+            if let sentence = sentence?.trimmingCharacters(in: .whitespacesAndNewlines), !sentence.isEmpty { found += parts(of: sentence) }
         }
         return found
+    }
+
+    /// A long sentence takes the server seconds to speak: cut it at its commas, into parts of 60 characters or more.
+    private static func parts(of sentence: String) -> [String] {
+        guard sentence.count > 140 else { return [sentence] }
+        var parts = [""]
+        for word in sentence.split(separator: " ") {
+            parts[parts.count - 1] += (parts[parts.count - 1].isEmpty ? "" : " ") + word
+            if parts[parts.count - 1].count >= 60, let last = word.last, ",;:،؛".contains(last) { parts.append("") }
+        }
+        return parts.filter { !$0.isEmpty }
     }
 
     public func speech(_ sentence: String) async throws -> AVAudioPCMBuffer {

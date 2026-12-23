@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: SessionController
     @State private var showingCountdownWarning = false
+    @AppStorage("animations") private var animations = true
 
     var body: some View {
         NavigationStack {
@@ -27,10 +28,12 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("eye")
+                    Toggle("Animations", isOn: $animations)
+                        .accessibilityIdentifier("animations")
                 } header: {
                     Text("Eye")
                 } footer: {
-                    Text("Changes the voice screen and the app’s icon.")
+                    Text("The eye also sets the app’s colours, voice screen and icon. Animations pause in Low Power Mode; the eye still moves while you talk.")
                 }
 
                 Section {
@@ -41,6 +44,17 @@ struct SettingsView: View {
                     Text("API Keys")
                 } footer: {
                     Label("Keys are stored in this iPhone’s Keychain.", systemImage: "lock.fill")
+                }
+
+                if session.actionChoice.claude != nil || Spending().total(.month) > 0 {
+                    Section {
+                        LabeledContent("Today", value: Spending.text(Spending().total(.day)))
+                        LabeledContent("This month", value: Spending.text(Spending().total(.month)))
+                    } header: {
+                        Text("Claude Cost")
+                    } footer: {
+                        Text("Counted by OmniDive at list prices. Requests you interrupt aren’t included; the Claude Console has the exact bill.")
+                    }
                 }
 
                 Section("Models") {
@@ -56,7 +70,19 @@ struct SettingsView: View {
                 } header: {
                     Text("Voice Replies")
                 } footer: {
-                    Text("Needs your voice server. Talk at any time to interrupt a reply.")
+                    Text("Uses your voice server, or the iPhone’s own voice without one. Talk at any time to interrupt a reply.")
+                }
+
+                Section {
+                    Toggle("Learn about me", isOn: $session.learnsAboutMe)
+                        .disabled(!session.canConfigure)
+                        .accessibilityIdentifier("learn-about-me")
+                    NavigationLink("What OmniDive knows") { MemoryView(memory: session.memory) }
+                        .accessibilityIdentifier("memory")
+                } header: {
+                    Text("Memory")
+                } footer: {
+                    Text("OmniDive keeps what you tell it about yourself, such as names and favourite apps. It stays on this iPhone and goes to your AI model with each request. Say “remember…”, “forget…” or “what do you know about me?”.")
                 }
 
                 Section {
@@ -92,6 +118,8 @@ struct SettingsView: View {
                 }
 
                 Section("Diagnostics") {
+                    NavigationLink("Recent problems") { ProblemsView() }
+                        .accessibilityIdentifier("recent-problems")
                     NavigationLink("Recent taps") { RecentTapsView() }
                         .accessibilityIdentifier("recent-taps")
                 }

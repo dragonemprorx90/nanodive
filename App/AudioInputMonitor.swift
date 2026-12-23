@@ -116,18 +116,22 @@ final class AudioInputMonitor {
         }
         if !paused { suspend() }
         restart = Task { [weak self] in
-            // A single route switch often posts several engine and session notifications.
-            try? await Task.sleep(for: .milliseconds(200))
-            guard let self, !Task.isCancelled else { return }
-            do {
-                try await resume()
-                guard !Task.isCancelled else { return }
-                lastBuffer = .now
-                paused = false
-                restart = nil
-            } catch {
-                guard !Task.isCancelled else { return }
-                failed("Could not restart the microphone. \(error.localizedDescription)")
+            // A single route switch often posts several engine and session notifications. A call or headset
+            // that is just letting go of the microphone makes the first restart fail, so it gets three.
+            for (attempt, wait) in [200, 800, 2000].enumerated() {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard let self, !Task.isCancelled else { return }
+                do {
+                    try await resume()
+                    guard !Task.isCancelled else { return }
+                    lastBuffer = .now
+                    paused = false
+                    restart = nil
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    if attempt == 2 { failed("Could not restart the microphone. \(error.localizedDescription)") }
+                }
             }
         }
     }

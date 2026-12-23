@@ -1,3 +1,4 @@
+// Modified by the OmniDive project (2026) from DanielOu1208/stardive.
 import ActivityKit
 import Foundation
 
@@ -26,6 +27,7 @@ struct StardiveActivityAttributes: ActivityAttributes {
         var heard: String
         /// Whole seconds left before a risky action runs; nil when nothing is pending.
         var countdown: Int?
+        var theme = Theme()
     }
 
     var startedAt: Date

@@ -79,6 +79,8 @@ extension RunnerClient: PhoneControl {
             throw RunnerError.notAPhoneAction("confirm")
         case .say:
             throw RunnerError.notAPhoneAction("say")
+        case .remember, .forget:
+            throw RunnerError.notAPhoneAction("memory")
         case .done:
             throw RunnerError.notAPhoneAction("done")
         }
@@ -171,9 +173,18 @@ extension RunnerClient: PhoneControl {
         }
     }
 
+    /// The lookup also searches the App Store, where "Camera" finds somebody else's app first.
+    private static let appleApps = [
+        "camera": "com.apple.camera", "photos": "com.apple.mobileslideshow", "settings": "com.apple.Preferences",
+        "messages": "com.apple.MobileSMS", "phone": "com.apple.mobilephone", "clock": "com.apple.mobiletimer",
+        "safari": "com.apple.mobilesafari", "mail": "com.apple.mobilemail", "calendar": "com.apple.mobilecal",
+        "app store": "com.apple.AppStore",
+    ]
+
     /// The bundle id `resolve_app` finds for an app name, or nil when the lookup finds nothing or
     /// fails on the phone (for example an App Store search that timed out).
     private func bundleID(forApp name: String) async throws -> String? {
+        if let known = Self.appleApps[name.lowercased()] { return known }
         let resolved: [String: JSONValue]
         do {
             resolved = try await call("resolve_app", ["text": .string(name)])

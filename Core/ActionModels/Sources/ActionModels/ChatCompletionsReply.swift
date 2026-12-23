@@ -18,6 +18,8 @@ struct ChatCompletionsReply {
     private var firstAction: Duration?
     private var promptTokens = 0
     private var completionTokens = 0
+    private var cacheReads = 0
+    private var cacheWrites = 0
     private var finishReason: String?
     /// The start of the answer text, for errors about it.
     private var answerStart = ""
@@ -56,6 +58,8 @@ struct ChatCompletionsReply {
         if let usage = chunk.usage {
             promptTokens = usage.promptTokens ?? promptTokens
             completionTokens = usage.completionTokens ?? completionTokens
+            cacheReads = usage.cacheReads ?? cacheReads
+            cacheWrites = usage.cacheWrites ?? cacheWrites
         }
         var actions: [Action] = []
         for choice in chunk.choices ?? [] {
@@ -104,7 +108,9 @@ struct ChatCompletionsReply {
             firstActionMs: milliseconds(firstAction ?? elapsed),
             totalMs: milliseconds(elapsed),
             promptTokens: promptTokens,
-            completionTokens: completionTokens
+            completionTokens: completionTokens,
+            cacheReads: cacheReads,
+            cacheWrites: cacheWrites
         )
         return (actions, timing)
     }
@@ -140,6 +146,9 @@ private struct Chunk: Decodable {
     struct Usage: Decodable {
         var promptTokens: Int?
         var completionTokens: Int?
+        /// Only Claude events fill these.
+        var cacheReads: Int?
+        var cacheWrites: Int?
 
         enum CodingKeys: String, CodingKey {
             case promptTokens = "prompt_tokens"
@@ -216,7 +225,9 @@ private struct ClaudeEvent: Decodable {
                 promptTokens: usage.input_tokens.map {
                     $0 + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0)
                 },
-                completionTokens: usage.output_tokens
+                completionTokens: usage.output_tokens,
+                cacheReads: usage.cache_read_input_tokens,
+                cacheWrites: usage.cache_creation_input_tokens
             ) },
             error: error.map { StreamFailure(message: $0.message, code: $0.type == "rate_limit_error" ? 429 : nil) }
         )

@@ -17,7 +17,10 @@ from kokoro_onnx import Kokoro
 
 KEY = os.environ["VOICE_KEY"]
 MAX = 2_000_000  # bytes; the app stops a command at 30 s, about 1 MB
-LANGS = ("en", "ar")
+# Per language, commands so short that they get heard as other words ("stop" as "stock"): the model leans towards these.
+HINTS = {"en": "Stop. Cancel. Go home. Scroll down. Scroll up. Look at this. Close your eyes. Never mind.",
+         "ar": "توقف. إلغاء. شوف هذا. انزل. اصعد. الشاشة الرئيسية. واتساب. المنبه. الطقس."}
+LANGS = tuple(HINTS)
 BUSY = threading.Lock()  # one command at a time: each takes the whole CPU
 TALKING = threading.Lock()  # its own lock, so hearing "stop" never waits for speech
 RATE = 21_120  # the voice is made at 24,000 and played slower: deeper. The app expects this rate
@@ -31,6 +34,11 @@ def window(seconds: float) -> int:
 def pick(probs) -> str:
     """The likelier of LANGS: short commands get taken for other languages."""
     return max(LANGS, key=dict(probs).get)
+
+
+def unsure(segment) -> bool:
+    """Real commands score -0.5 or better, even with birds behind them; noise taken for words about -1."""
+    return segment.avg_logprob < -0.8 or (segment.avg_logprob < -0.5 and segment.no_speech_prob > 0.3)
 
 
 class Voice:
@@ -47,12 +55,15 @@ class Voice:
     def text(self, audio) -> str:
         with BUSY:
             self.window = window(len(audio) / 16_000)
-            words = lambda lang: self.model.transcribe(audio, beam_size=1, without_timestamps=True, vad_filter=True, language=lang)
+            words = lambda lang, hints=None: self.model.transcribe(audio, beam_size=1, without_timestamps=True, vad_filter=True,
+                                                                   language=lang, hotwords=hints)
             self.last = None
-            segments, info = words(None)
-            if info.language not in LANGS:
-                segments, _ = words(pick(info.all_language_probs or [(l, 0) for l in LANGS]))
-            return " ".join(s.text.strip() for s in segments).strip()
+            _, info = words(None)  # only guesses the language: words are written once segments are read
+            lang = pick(info.all_language_probs or [(l, 0) for l in LANGS])
+            said = list(words(lang, HINTS[lang])[0])
+            if any(unsure(s) for s in said):  # birdsong turns into one of the hints; without them it is mostly nothing
+                said = [s for s in words(lang)[0] if not unsure(s)]
+            return " ".join(s.text.strip() for s in said).strip()
 
 
 class Speech:

@@ -118,17 +118,14 @@ public struct ChatCompletionsActionModel: ActionModel {
     /// The HTTP request for `request`: a streaming POST with the system prompt, one user message
     /// and the extra body parameters.
     func makeURLRequest(for request: ModelRequest) throws -> URLRequest {
+        var request = request
+        if !configuration.sendsScreenshot { request.observation.camera = nil }
         if configuration.api == .claude { return try makeClaudeRequest(for: request) }
         let text = ActionPrompt.userText(for: request, coordinates: configuration.coordinates)
-        let userContent: JSONValue
-        if configuration.sendsScreenshot, let jpeg = request.observation.jpeg {
-            userContent = [
-                ["type": "text", "text": .string(text)],
-                ["type": "image_url", "image_url": ["url": .string("data:image/jpeg;base64," + jpeg.base64EncodedString())]],
-            ]
-        } else {
-            userContent = .string(text)
+        let pictures = pictures(in: request).map { jpeg -> JSONValue in
+            ["type": "image_url", "image_url": ["url": .string("data:image/jpeg;base64," + jpeg.base64EncodedString())]]
         }
+        let userContent: JSONValue = pictures.isEmpty ? .string(text) : .array([["type": "text", "text": .string(text)]] + pictures)
         var body: [String: JSONValue] = [
             "model": .string(configuration.model),
             "stream": true,
@@ -148,13 +145,16 @@ public struct ChatCompletionsActionModel: ActionModel {
         return urlRequest
     }
 
+    /// The screenshot, then the camera's photo, which `ActionPrompt.userText` calls the last picture.
+    private func pictures(in request: ModelRequest) -> [Data] {
+        guard configuration.sendsScreenshot else { return [] }
+        return [request.observation.jpeg, request.observation.camera].compactMap { $0 }
+    }
+
     /// The same request in the Claude Messages API format.
     private func makeClaudeRequest(for request: ModelRequest) throws -> URLRequest {
-        var content: [JSONValue] = []
-        if configuration.sendsScreenshot, let jpeg = request.observation.jpeg {
-            content.append(["type": "image", "source": [
-                "type": "base64", "media_type": "image/jpeg", "data": .string(jpeg.base64EncodedString()),
-            ]])
+        var content = pictures(in: request).map { jpeg -> JSONValue in
+            ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": .string(jpeg.base64EncodedString())]]
         }
         content.append(["type": "text", "text": .string(ActionPrompt.userText(for: request, coordinates: configuration.coordinates))])
         var body: [String: JSONValue] = [

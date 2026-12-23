@@ -78,13 +78,17 @@ struct TalkWidgetView: View {
 
 struct EyePicture: View {
     let eye: EyeStyle
+    var tint: UIColor?
+    var radius: CGFloat = 58
+    var turn = 0.0
 
     var body: some View {
         Image(uiImage: UIGraphicsImageRenderer(size: CGSize(width: 170, height: 170)).image { page in
             var art = EyeArtwork(size: CGSize(width: 170, height: 170))
             art.eye = eye
-            art.tint = eye.tint
-            art.drawEye(radius: 58, in: page.cgContext)
+            art.tint = tint ?? eye.tint
+            art.turn = turn
+            art.drawEye(radius: radius, in: page.cgContext)
         })
         .resizable()
         .widgetAccentedRenderingMode(.fullColor)

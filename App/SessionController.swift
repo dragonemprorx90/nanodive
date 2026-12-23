@@ -184,11 +184,12 @@ final class SessionController: ObservableObject {
             if listening { try prepareSpeech() }
             guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
             try Task.checkCancellation()
-            await island.start(.init(phase: .thinking, label: "Starting", heard: "", theme: eye.theme))
+            await island.start(.init(phase: .thinking, label: "Starting", heard: "", theme: eye.theme, eye: eye.id))
             try Task.checkCancellation()
             let phone = try await connectRunner()
             try Task.checkCancellation()
             self.phone = phone
+            island.onDrop = { Task { await phone.topIsCovered() } }
             var config = AgentLoopConfig()
             if skipActionCountdowns { config.confirmationSeconds = 0 }
             config.memory = memory
@@ -532,6 +533,7 @@ final class SessionController: ObservableObject {
             speaker?.interrupt()
             camera.problem = ""
             if phase == .listening { show(.listening, "Listening", heard: text) }
+            island.drop()
             if CameraCommand(utterance: text, inFront: isInFront) == nil {
                 if busyBeforePartial == nil { busyBeforePartial = phase != .listening }
                 await loop.handle(partial: text)
@@ -561,6 +563,8 @@ final class SessionController: ObservableObject {
         let heard = ears.hear(spoken, at: .now, busy: busyBefore ?? (phase != .listening))
         if heard == .ignored { return log.add("ignored: said without Omni") }
         speaker?.interrupt()
+        // Speech that gives no words until the sentence is over.
+        if busyBefore == nil { island.drop() }
         log.add("heard: \(spoken)")
         switch heard {
         case .act(let text):
@@ -706,7 +710,7 @@ final class SessionController: ObservableObject {
         self.countdown = countdown
         self.label = label
         self.heard = heard
-        island.set(.init(phase: phase, label: label, heard: heard, countdown: countdown, theme: eye.theme))
+        island.set(.init(phase: phase, label: label, heard: heard, countdown: countdown, theme: eye.theme, eye: eye.id))
     }
 
     private func describe(_ error: Error) -> String {

@@ -16,18 +16,17 @@ struct StardiveLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: StardiveActivityAttributes.self) { context in
             ExpandedCard(state: context.state)
-                .padding(16)
-                .activityBackgroundTint(Color(red: 0.08, green: 0.02, blue: 0.12).opacity(0.9))
+                .activityBackgroundTint(.black)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    PhaseIcon(state: context.state)
-                        .font(.title2)
+                    MiniEye(state: context.state)
+                        .frame(width: 40, height: 40)
                         .padding(.leading, 6)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.label)
+                    Text(context.state.title)
                         .font(.headline)
                         .lineLimit(1)
                 }
@@ -43,27 +42,40 @@ struct StardiveLiveActivity: Widget {
                         .padding(.horizontal, 6)
                 }
             } compactLeading: {
-                PhaseIcon(state: context.state)
+                MiniEye(state: context.state).frame(width: 24, height: 24)
             } compactTrailing: {
-                Text(context.state.countdown.map { "\(context.state.label) \($0)" } ?? context.state.label)
+                Text(context.state.countdown.map { "\(context.state.title) \($0)" } ?? context.state.title)
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                     .frame(maxWidth: 92)
             } minimal: {
-                PhaseIcon(state: context.state)
+                MiniEye(state: context.state).frame(width: 24, height: 24)
             }
             .keylineTint(context.state.phase.color(context.state.theme))
         }
     }
 }
 
-private struct PhaseIcon: View {
+/// The chosen eye, as on the voice screen: its light takes the colour of what is being done, and it turns with every step.
+private struct MiniEye: View {
     let state: StardiveActivityAttributes.ContentState
+    /// Rings around it, where there is room.
+    var rings = false
+
+    private var turn: Double {
+        switch state.phase {
+        case .listening, .done, .error: 0
+        case .thinking: 0.7
+        case .acting: 1.4
+        case .confirming: 2.1
+        }
+    }
 
     var body: some View {
-        Image(systemName: state.phase.symbol)
-            .foregroundStyle(state.phase.color(state.theme))
-            .contentTransition(.symbolEffect(.replace))
+        let eye = EyeStyle.named(state.eye)
+        EyePicture(eye: eye, tint: state.phase == .listening ? eye.tint : UIColor(state.phase.color(state.theme)), radius: rings ? 58 : 78, turn: turn)
+            .clipShape(Circle().scale(rings ? 2 : 1))
+            .accessibilityHidden(true)
     }
 }
 
@@ -101,26 +113,35 @@ private struct SessionButton: View {
     }
 }
 
+/// The voice screen in small: the eye with its rings on the left, on the app's own background.
 private struct ExpandedCard: View {
     let state: StardiveActivityAttributes.ContentState
 
     var body: some View {
-        HStack(spacing: 12) {
-            PhaseIcon(state: state)
-                .font(.title2)
+        HStack(spacing: 10) {
+            MiniEye(state: state, rings: true)
+                .frame(width: 84, height: 84)
             VStack(alignment: .leading, spacing: 2) {
-                Text(state.label)
+                Text(state.title)
                     .font(.headline)
                     .foregroundStyle(.white)
-                if !state.heard.isEmpty {
-                    Text(state.heard)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(2)
-                }
+                Text(state.heard.isEmpty ? "Say what you want done." : state.heard)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(2)
             }
-            Spacer()
-            SessionButton(state: state)
+            Spacer(minLength: 0)
+            SessionButton(state: state, narrow: true)
+        }
+        .padding(.vertical, 6)
+        .padding(.leading, 8)
+        .padding(.trailing, 14)
+        .background {
+            ZStack {
+                Color.black
+                RadialGradient(colors: [state.theme.accent.opacity(0.45), .clear], center: .leading, startRadius: 0, endRadius: 230)
+                RadialGradient(colors: [state.theme.glow.opacity(0.3), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 200)
+            }
         }
     }
 }

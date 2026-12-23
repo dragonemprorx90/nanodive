@@ -50,6 +50,22 @@ final class FakeRunnerTests: XCTestCase {
         XCTAssertEqual(runner.calls, [.init("tap_points", tapPoints([64, 702], [10.5, 20]))])
     }
 
+    func testItsOwnCardIsFlickedAwayBeforeATouchUnderIt() async throws {
+        let runner = try await FakeRunner { _ in .result(["message": "ok"]) }
+        defer { runner.stop() }
+        let client = runner.client(), flick = FakeRunner.Call("drag", ["from_x": 220, "from_y": 90, "to_x": 220, "to_y": 5, "settle": false])
+        await client.topIsCovered()
+        try await client.perform(.tap(element: 1), decidedFrom: calculator)
+        try await client.perform(.tapPoint(x: 10.5, y: 20), decidedFrom: calculator)
+        try await client.perform(.tapPoint(x: 10.5, y: 20), decidedFrom: calculator)
+        await client.topIsCovered(for: 0)
+        try await client.perform(.tapPoint(x: 10.5, y: 20), decidedFrom: calculator)
+        XCTAssertEqual(runner.calls, [
+            .init("tap_points", tapPoints([64, 702])), flick, .init("tap_points", tapPoints([10.5, 20])),
+            .init("tap_points", tapPoints([10.5, 20])), .init("tap_points", tapPoints([10.5, 20])),
+        ])
+    }
+
     func testTapsAimedAtNothingListedSendNothing() async throws {
         let runner = try await FakeRunner { _ in .result(["message": "ok"]) }
         defer { runner.stop() }

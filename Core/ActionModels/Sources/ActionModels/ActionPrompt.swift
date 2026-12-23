@@ -47,7 +47,8 @@ public enum ActionPrompt {
         column; otherwise \(readPoint).
         - A key listed as "unlabelled key" is on screen but the phone gave no name for it: tell \
         which key it is from the screenshot at that position.
-        - The dark pill at the top centre of the screenshot is this assistant's own status. Ignore it.
+        - The dark pill or card with an eye at the top of the screenshot is this assistant's own status. Ignore it; \
+        what it covers can still be tapped from the list.
         - type needs a focused field: tap the field first unless the keyboard is up.
         - Right before an action that sends, posts, pays, buys or deletes, emit confirm "<what it will do>".
         - Answer questions with say: from the screen when they are about it, \

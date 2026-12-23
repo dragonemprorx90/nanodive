@@ -19,6 +19,11 @@ public actor RunnerClient {
     /// Set once the runner has said it has no `tap_points`: an iCTRL build without Stardive's
     /// addition (vendor/VENDORED.md). Taps then go through its own, slower `tap`.
     var lacksTapPoints = false
+    /// Until when the assistant's own card may lie over the top of the screen.
+    var coveredUntil = Date.distantPast
+
+    /// Says that a card just came down over the top of the screen. iOS takes it away after a few seconds.
+    public func topIsCovered(for seconds: TimeInterval = 10) { coveredUntil = Date().addingTimeInterval(seconds) }
 
     /// - Parameters:
     ///   - host: The runner's address. The app reaches the runner on the phone's own loopback; a

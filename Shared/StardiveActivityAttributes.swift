@@ -6,17 +6,6 @@ import Foundation
 struct StardiveActivityAttributes: ActivityAttributes {
     enum Phase: String, Codable, Hashable {
         case listening, thinking, acting, confirming, done, error
-
-        var symbol: String {
-            switch self {
-            case .listening: "waveform"
-            case .thinking: "ellipsis"
-            case .acting: "hand.tap.fill"
-            case .confirming: "exclamationmark.circle.fill"
-            case .done: "checkmark.circle.fill"
-            case .error: "xmark.octagon.fill"
-            }
-        }
     }
 
     struct ContentState: Codable, Hashable {
@@ -28,6 +17,11 @@ struct StardiveActivityAttributes: ActivityAttributes {
         /// Whole seconds left before a risky action runs; nil when nothing is pending.
         var countdown: Int?
         var theme = Theme()
+        /// The id of the chosen eye.
+        var eye = ""
+
+        /// The eye already says that it listens.
+        var title: String { label == "Listening" ? "OmniDive" : label }
     }
 
     var startedAt: Date

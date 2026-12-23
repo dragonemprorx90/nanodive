@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.3",
+          "buildVersion": "21",
+          "date": "2026-12-23T03:53:14Z",
+          "localizedDescription": "A small version of the voice screen, with the eye you chose, replaces the old Listening card. It drops down when you talk and stays on the Lock Screen while a session runs.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.3/OmniDive.ipa",
+          "size": 5819007,
+          "sha256": "ba35313e6bc9b4e60e3459042f02ca8f0a8bf47ec3ee1fd537a7f260bd7b050f",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.2",
           "buildVersion": "20",
           "date": "2026-12-23T03:42:53Z",

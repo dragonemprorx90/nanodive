@@ -74,7 +74,7 @@ extension RunnerClient: PhoneControl {
     public func perform(_ action: Action, decidedFrom observation: Observation) async throws {
         switch action {
         case .tap, .tapPoint:
-            try await tap([try point(of: action, in: observation)])
+            try await tap([try point(of: action, in: observation)], width: observation.width)
         case .type(let text):
             // The optional append warning needs a full accessibility query that can hang the composer.
             _ = try await call("type", ["text": .string(text), "check_existing": false, "settle": false])
@@ -83,6 +83,7 @@ extension RunnerClient: PhoneControl {
         case .swipe(let direction):
             try await swipe(direction, width: observation.width, height: observation.height)
         case .drag(let x, let y, let toX, let toY):
+            try await uncover(y, width: observation.width)
             _ = try await call("drag", ["from_x": .number(x), "from_y": .number(y), "to_x": .number(toX), "to_y": .number(toY), "settle": false])
         case .home:
             _ = try await call("home")
@@ -123,7 +124,7 @@ extension RunnerClient: PhoneControl {
     /// - Throws: `RunnerError.unknownElement` for a number `observation` does not list and
     ///   `RunnerError.notAPhoneAction` for anything that is not a tap, before any tap is sent.
     public func perform(taps: [Action], decidedFrom observation: Observation) async throws {
-        try await tap(try taps.map { try point(of: $0, in: observation) })
+        try await tap(try taps.map { try point(of: $0, in: observation) }, width: observation.width)
     }
 
     /// Where a tap lands: the centre of the element's listed (on-screen) frame, or the point given.
@@ -145,8 +146,9 @@ extension RunnerClient: PhoneControl {
     /// in one request, with none of the screen reads its `tap` makes around every touch (what is
     /// under the point, system alerts, the app in front), which cost more than the touch. This
     /// client reads the screen itself before and after. A runner without it gets `tap` calls.
-    private func tap(_ points: [(x: Double, y: Double)]) async throws {
-        guard !points.isEmpty else { return }
+    private func tap(_ points: [(x: Double, y: Double)], width: Double) async throws {
+        guard let highest = points.map(\.y).min() else { return }
+        try await uncover(highest, width: width)
         if !lacksTapPoints {
             do {
                 _ = try await call("tap_points", ["points": .array(points.map { .array([.number($0.x), .number($0.y)]) })])
@@ -158,6 +160,16 @@ extension RunnerClient: PhoneControl {
         for point in points {
             _ = try await call("tap", ["x": .number(point.x), "y": .number(point.y), "settle": false])
         }
+    }
+
+    /// Flicks the assistant's own card away when a touch at `y` would land on it and open OmniDive instead.
+    private func uncover(_ y: Double, width: Double) async throws {
+        guard y < 200, Date() < coveredUntil else { return }
+        coveredUntil = .distantPast
+        do {
+            _ = try await call("drag", ["from_x": .number(width / 2), "from_y": 90, "to_x": .number(width / 2), "to_y": 5, "settle": false])
+        } catch is RunnerError {}
+        try await Task.sleep(for: .milliseconds(350))
     }
 
     /// JSON-RPC's code for a method the server does not have.

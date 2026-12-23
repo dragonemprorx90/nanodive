@@ -122,13 +122,16 @@ private struct ExpandedCard: View {
             MiniEye(state: state, rings: true)
                 .frame(width: 84, height: 84)
             VStack(alignment: .leading, spacing: 2) {
-                Text(state.title)
-                    .font(.headline)
-                    .foregroundStyle(.white)
+                if !state.isAnswer {
+                    Text(state.title)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                }
                 Text(state.heard.isEmpty ? "Say what you want done." : state.heard)
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(2)
+                    .font(state.isAnswer ? .body.weight(.medium) : .subheadline)
+                    .foregroundStyle(.white.opacity(state.isAnswer ? 1 : 0.7))
+                    .lineLimit(state.isAnswer ? 4 : 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             SessionButton(state: state, narrow: true)

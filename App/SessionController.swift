@@ -40,8 +40,8 @@ final class SessionController: ObservableObject {
     @Published var skipActionCountdowns = UserDefaults.standard.bool(forKey: "skipActionCountdowns") {
         didSet { UserDefaults.standard.set(skipActionCountdowns, forKey: "skipActionCountdowns") }
     }
-    @Published var speaksReplies = UserDefaults.standard.object(forKey: "speaksReplies") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(speaksReplies, forKey: "speaksReplies") }
+    @Published var speaksReplies = UserDefaults.standard.bool(forKey: "readsRepliesAloud") {
+        didSet { UserDefaults.standard.set(speaksReplies, forKey: "readsRepliesAloud") }
     }
     /// Whether a session starts out ignoring everything said without "Omni" first.
     @Published var onlyWhenCalled = UserDefaults.standard.bool(forKey: "onlyWhenCalled") {
@@ -709,8 +709,11 @@ final class SessionController: ObservableObject {
         if status.phase == .error { Problems.add("\(status.label): \(status.detail)") }
         if let note = status.memoryNote { conversation.append(Line(text: note, isReply: true)) }
         if status.phase == .done || status.phase == .error, ears.taskEnded() { log.add("listening to everything again") }
-        let detail = status.detail.isEmpty ? (utterances.last ?? "") : status.detail
+        // The last answer stays readable until the user speaks again.
+        let detail = status.detail.isEmpty ? (conversation.last?.text ?? "") : status.detail
         show(phase, phase == .listening ? listeningLabel : status.label, heard: detail, countdown: status.countdown.map { Int($0.rounded(.up)) })
+        // An answer in the middle of a long task; the last one comes down by itself.
+        if status.isReply, phase == .acting { island.drop() }
     }
 
     private func show(_ phase: Phase, _ label: String, heard: String, countdown: Int? = nil) {

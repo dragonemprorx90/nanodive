@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.4.5",
+          "buildVersion": "23",
+          "date": "2026-12-23T04:34:16Z",
+          "localizedDescription": "Answers are now short, plain text on the card at the top of the screen. Speaking them aloud is off; turn on Speak replies in Settings to hear them.",
+          "downloadURL": "https://github.com/dragonemprorx90/omnidive/releases/download/v1.4.5/OmniDive.ipa",
+          "size": 5820904,
+          "sha256": "78646835523992554f0b6432d40480f14ffb4d94b3aced146c24f90c3f540e96",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.4",
           "buildVersion": "22",
           "date": "2026-12-23T04:31:15Z",

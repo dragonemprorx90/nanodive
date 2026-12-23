@@ -70,7 +70,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Voice Replies")
                 } footer: {
-                    Text("Uses your voice server, or the iPhone’s own voice without one. Talk at any time to interrupt a reply.")
+                    Text("Answers always show as text at the top of the screen. Turn this on to hear them too, from your voice server or the iPhone’s own voice.")
                 }
 
                 Section {

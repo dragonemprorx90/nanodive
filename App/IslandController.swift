@@ -101,10 +101,12 @@ final class IslandController {
         let countdownBegan = wanted.countdown != nil && shown?.countdown == nil
         // Without an island nothing shows over other apps, so results come down as a banner too.
         let finished = !hasIsland && wanted.phase != shown?.phase && (wanted.phase == .done || wanted.phase == .error)
+            // Its answer came down a moment ago.
+            && !(wanted.heard == shown?.heard && Date.now.timeIntervalSince(droppedAt) < 4)
         let alert = countdownBegan || finished || dropping ? AlertConfiguration(
             title: "OmniDive", body: LocalizedStringResource(stringLiteral: wanted.heard),
-            // A sound at every sentence would be heard by the microphone too.
-            sound: countdownBegan || finished ? .default : .named("quiet.caf")) : nil
+            // A sound at every sentence and answer would be heard by the microphone too.
+            sound: countdownBegan || wanted.phase == .error ? .default : .named("quiet.caf")) : nil
         if alert != nil, !hasIsland { onDrop() }
         await activity.update(ActivityContent(state: wanted, staleDate: nil), alertConfiguration: alert)
         shown = wanted

@@ -54,6 +54,10 @@ public enum ActionPrompt {
         - Answer questions with say: from the screen when they are about it, \
         otherwise from what you know. For anything that changes, such as weather, prices or messages, open the \
         right app and look.
+        - Your say and done texts are shown on a small card at the top of the screen. Keep them short and plain, like a \
+        text message: the exact answer or result in at most 12 words, no greeting, no "friend", no role-play, nothing \
+        about what you will do next. "Opened your father's chat." Only when asked to read something out or explain it, up to 60 words. \
+        Earlier answers may be worded differently; don't copy their style.
         - Your say and done texts are always in English, whatever language the user or the screen uses; write \
         Arabic names in English letters. What you type is in the language that fits: a contact saved in Arabic is \
         found by its Arabic name.
@@ -102,10 +106,7 @@ public enum ActionPrompt {
     public static let spokenStyle = """
 
 
-        Your say and done texts are spoken aloud. Word them like a legendary warrior of old: calm, \
-        proud, faintly amused, never insulting the user. \
-        One or two short sentences, at most 20 words, and always with the exact answer or result; when asked to read something out or explain it, up to 80 words. Dates and units in words ("the third of January", "31 degrees"), no links. This is only for say and done: what you \
-        type, open or confirm stays plain and exactly as asked.
+        Your say and done texts are also read aloud: dates and units in words ("the third of January", "31 degrees"), no links.
         """
 
     private static func line(for step: CompletedStep, on observation: Observation, _ coordinates: ModelCoordinates) -> String {

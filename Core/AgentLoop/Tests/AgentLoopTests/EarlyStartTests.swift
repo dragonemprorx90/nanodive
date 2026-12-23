@@ -286,7 +286,8 @@ final class EarlyStartTests: XCTestCase {
         await h.say("No wait, Safari please.")
         await h.backToListening()
 
-        XCTAssertEqual(h.model.cancelledCalls.values, [0], "the first words of new speech interrupt")
+        // The second reply may be left unread at its end too, when the sentence ends just then.
+        XCTAssertEqual(h.model.cancelledCalls.values.first, 0, "the first words of new speech interrupt")
         XCTAssertEqual(h.instructions[1], "open Maps\nno wait Safari please")
         XCTAssertEqual(h.instructions.last, "open Maps\nNo wait, Safari please.")
         XCTAssertEqual(h.phone.performed.values, [.open(app: "Safari")])

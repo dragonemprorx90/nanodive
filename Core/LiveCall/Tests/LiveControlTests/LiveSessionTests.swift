@@ -170,12 +170,15 @@ final class LiveSessionTests: XCTestCase {
         rig.run.cancel()
     }
 
-    func testAMovingScreenStillGetsAnAnswer() async {
+    func testAScreenThatAlwaysMovesIsNotWaitedFor() async {
         let phone = FakeLivePhone()
         phone.restless = true
         let rig = Rig(phone)
+        try? await Task.sleep(for: .milliseconds(700))
+        let began = Date()
         rig.line.command(("1", click(180, 390)))
         await eventually("the answer") { rig.line.results["1"] == "succeeded" }
+        XCTAssertLessThan(Date().timeIntervalSince(began), 1)
         rig.run.cancel()
     }
 
@@ -212,5 +215,27 @@ final class LiveSessionTests: XCTestCase {
         XCTAssertLessThanOrEqual(rig.line.pictures - before, 3)
         XCTAssertGreaterThanOrEqual(rig.line.pictures - before, 1)
         rig.run.cancel()
+    }
+
+    func testASidewaysScreenIsSaidOnceAndTouchesFail() async {
+        let phone = FakeLivePhone()
+        phone.isSideways = true
+        let rig = Rig(phone)
+        try? await Task.sleep(for: .seconds(3.5))
+        XCTAssertEqual(rig.seen.values.filter { $0.detail.contains("upright") }.count, 1)
+        XCTAssertEqual(rig.line.pictures, 0)
+        phone.isSideways = false
+        await eventually("a picture again") { rig.line.pictures > 0 }
+        rig.run.cancel()
+    }
+
+    func testAForgottenCallEndsByItself() async {
+        let line = FakeLine(), session = LiveSession(phone: FakeLivePhone(), line: line, width: 360, height: 780, idleLimit: 0.8)
+        let began = Date(), run = Task { await session.run() }
+        try? await Task.sleep(for: .milliseconds(500))
+        line.command(("1", ["type": "computer.ink", "tool": "text1", "text": "hi"]))
+        let end = await run.value
+        XCTAssertEqual(end, .idle)
+        XCTAssertGreaterThan(Date().timeIntervalSince(began), 1.2, "a command counts as use")
     }
 }

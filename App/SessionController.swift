@@ -353,6 +353,9 @@ final class SessionController: ObservableObject {
         switch end {
         case .stopped, .hungUp:
             await stop()
+        case .idle:
+            conversation.append(Line(text: "I ended the live call: nothing was asked for 15 minutes.", isReply: true))
+            await stop()
         case .blocked:
             // Nobody else is asked to do what OpenAI's check refused.
             problem = "ChatGPT’s safety check stopped this action."
@@ -366,8 +369,11 @@ final class SessionController: ObservableObject {
             inputMonitor?.stop()
             inputMonitor = nil
             await engine.end()
+            guard isRunning else { return }
             do {
                 try await takeOver(from: why)
+                // Stopped meanwhile: what was just started has to go too, the microphone first of all.
+                guard isRunning else { return await teardown() }
                 monitorInput(listening: true)
             } catch {
                 problem = "\(why) \(describe(error))"

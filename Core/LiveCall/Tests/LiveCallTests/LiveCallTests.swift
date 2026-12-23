@@ -147,4 +147,37 @@ final class LiveCallTests: XCTestCase {
         call.hangUp()
         call.hangUp()
     }
+
+    /// A minute with a screen that never rests. Run with SOAK=1.
+    func testALongCall() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["SOAK"] == nil, "takes a minute")
+        func use() -> (cpu: Double, megabytes: Double) {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            var info = task_vm_info_data_t(), size = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
+            _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(size)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &size) } }
+            return (Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6, Double(info.phys_footprint) / 1_048_576)
+        }
+        let service = FakeService(), call = LiveCall()
+        stayInside(call.factory)
+        let phone = FakeLivePhone(delays: (0.15, 0.1, 0.285))
+        phone.restless = true
+        try await call.connect { try await service.answer($0) }
+        let session = LiveSession(phone: phone, line: call, width: 720, height: 1558)
+        let run = Task { await session.run() }
+        try await Task.sleep(for: .seconds(10))
+        let start = use(), frames = service.frames
+        for turn in 0..<18 {
+            service.command("s\(turn)", ["type": "computer.click", "x": 360.0, "y": 780.0])
+            try await Task.sleep(for: .seconds(2.5))
+        }
+        let end = use()
+        print(String(format: "SOAK 45 s: %.1f pictures a second, both ends together %.0f%% of one core, memory %.0f to %.0f MB, answered %d of 18",
+                     Double(service.frames - frames) / 45, (end.cpu - start.cpu) / 45 * 100, start.megabytes, end.megabytes, service.answers.count))
+        XCTAssertEqual(service.answers.count, 18)
+        XCTAssertLessThan(end.megabytes, start.megabytes + 60)
+        service.hangUp()
+        _ = await run.value
+        call.hangUp()
+    }
 }

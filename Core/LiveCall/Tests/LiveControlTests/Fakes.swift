@@ -5,15 +5,11 @@ import StardiveProtocol
 import UniformTypeIdentifiers
 @testable import LiveControl
 
-func jpeg(_ shade: Double, switchOn: Bool = false) -> Data {
-    let context = CGContext(data: nil, width: 414, height: 896, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+func jpeg(_ shade: Double, sideways: Bool = false) -> Data {
+    let context = CGContext(data: nil, width: sideways ? 896 : 414, height: sideways ? 414 : 896, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
     context.setFillColor(red: shade, green: shade, blue: shade, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: 414, height: 896))
-    if switchOn {
-        context.setFillColor(red: 0.2, green: 0.8, blue: 0.3, alpha: 1)
-        context.fill(CGRect(x: 340, y: 400, width: 50, height: 30))
-    }
     let data = NSMutableData()
     let output = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)!
     CGImageDestinationAddImage(output, context.makeImage()!, nil)
@@ -33,6 +29,7 @@ final class FakeLivePhone: LivePhone, @unchecked Sendable {
     let screens: [[ScreenElement]]
     let delays: (picture: Double, controls: Double, touch: Double)
     var pictureFails = false
+    var isSideways = false
     /// While true every picture differs from the last, like a video.
     var restless = false
     private var taken = 0
@@ -50,6 +47,7 @@ final class FakeLivePhone: LivePhone, @unchecked Sendable {
         let (now, count) = lock.withLock { taken += 1; return (number, taken) }
         try await Task.sleep(for: .seconds(delays.picture))
         if pictureFails { throw LiveRefusal("no picture") }
+        if isSideways { return jpeg(0.5, sideways: true) }
         return pictures[(restless ? count : now) % pictures.count]
     }
 

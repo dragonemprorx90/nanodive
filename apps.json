@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.0.1",
+          "buildVersion": "3",
+          "date": "2026-12-23T18:19:46Z",
+          "localizedDescription": "Live waits less on screens that always move, such as videos and games. It says so when the screen is sideways, and ends by itself after 15 minutes without a request. Stopping while Claude takes over from Live always turns the microphone off.",
+          "downloadURL": "https://github.com/dragonemprorx90/nanodive/releases/download/v1.0.1/NanoDive.ipa",
+          "size": 11885325,
+          "sha256": "d0b77fe4596de991d5392020bb0b645b5a008505db55be2020542c76d2b42ee6",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.0",
           "buildVersion": "1",
           "date": "2026-12-23T18:08:47Z",

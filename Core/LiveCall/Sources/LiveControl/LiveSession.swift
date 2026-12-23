@@ -20,6 +20,8 @@ public enum LiveEnd: Equatable, Sendable {
     case hungUp
     /// OpenAI's own check refused the action. Nothing may carry it out another way.
     case blocked
+    /// Nobody asked for anything for a long time. The screen and microphone should not go out for nothing.
+    case idle
     /// The connection, the service or the phone gave up; the text says which.
     case lost(String)
 }
@@ -80,14 +82,22 @@ public actor LiveSession {
     private var readingRound = 0
 
     static let slowestResult = 1.5
+    /// On a screen that was moving before the touch, such as a video, no rest will come.
+    static let restlessResult = 0.5
+    /// How many pictures in a row differed from the one before, without a touch to explain it.
+    private var moving = 0
     static let controlsLifetime = 3.0
+    private let idleLimit: Double
+    private var askedAt = LiveSession.now()
+    private var sidewaysSince: Double?
 
     public init(phone: any LivePhone, line: any LiveLine, width: Int, height: Int, memory: LongMemory = LongMemory(),
-                confirmationSeconds: Int = 3, isInFront: @escaping @Sendable () async -> Bool = { false }) {
+                confirmationSeconds: Int = 3, idleLimit: Double = 900, isInFront: @escaping @Sendable () async -> Bool = { false }) {
         self.phone = phone
         self.line = line
         self.memory = memory
         self.confirmationSeconds = confirmationSeconds
+        self.idleLimit = idleLimit
         self.isInFront = isInFront
         darkroom = LiveDarkroom(width: width, height: height)
         cursor = LiveCursor(width: width, height: height)
@@ -112,7 +122,10 @@ public actor LiveSession {
             self.finish(.lost("The live connection closed."))
         }
         emit(.init(phase: .listening, label: "Listening"))
-        while end == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+        while end == nil, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(20))
+            if Self.now() - askedAt > idleLimit { finish(.idle) }
+        }
         finish(.stopped)
         queue.finish()
         for task in [pictures, worker, reader] { task.cancel() }
@@ -170,7 +183,18 @@ public actor LiveSession {
             do {
                 let jpeg = try await phone.picture()
                 failures = 0
-                if let picture = await darkroom.develop(jpeg, asked: asked) { consider(picture) }
+                if let picture = await darkroom.develop(jpeg, asked: asked) {
+                    sidewaysSince = nil
+                    consider(picture)
+                } else if let since = sidewaysSince {
+                    // Said once; the call has room for an upright screen only.
+                    if since > 0, Self.now() - since > 1.5 {
+                        sidewaysSince = 0
+                        emit(.init(phase: .done, label: "Done", detail: "I can’t see a sideways screen. Hold the iPhone upright."), lasting: 3)
+                    }
+                } else {
+                    sidewaysSince = Self.now()
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 failures += 1
@@ -192,11 +216,12 @@ public actor LiveSession {
             guard picture.asked >= pending.since + pending.atLeast else { return }
             // Two pictures alike since the touch: what it started has come to rest.
             let rests = before.map { $0.asked >= pending.since && picture.difference(from: $0) <= 0.01 } ?? false
-            guard rests || now - pending.since >= Self.slowestResult else { return }
+            guard rests || now - pending.since >= (moving >= 3 ? Self.restlessResult : Self.slowestResult) else { return }
             show(picture, at: now)
             self.pending = nil
             resultShownAt = now
         } else {
+            moving = before.map { picture.difference(from: $0) > 0.01 } == true ? moving + 1 : 0
             let changed = shown.map { picture.difference(from: $0) } ?? 1
             // The far end drops the very first ones while it sets up, so they are repeated.
             if changed < 0.0002, now - origin > 2 {
@@ -292,6 +317,7 @@ public actor LiveSession {
         case "session.closed":
             finish(.lost("ChatGPT ended the session."))
         case "computer.commands":
+            askedAt = arrived
             let commands = (event["updates"] as? [[String: Any]] ?? []).compactMap { update -> Command? in
                 guard update["op"] as? String == "ready", let id = update["command_id"] as? String, !id.isEmpty,
                       let body = update["command"] as? [String: Any] else { return nil }

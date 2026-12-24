@@ -86,7 +86,8 @@ public actor LiveSession {
     static let restlessResult = 0.5
     /// How many pictures in a row differed from the one before, without a touch to explain it.
     private var moving = 0
-    static let controlsLifetime = 3.0
+    /// Reading them takes an older iPhone a second or two, so a screen that still looks the same is not read again.
+    static let controlsLifetime = 15.0
     private let idleLimit: Double
     private var askedAt = LiveSession.now()
     private var sidewaysSince: Double?
@@ -246,7 +247,7 @@ public actor LiveSession {
     private func stillHolds(_ known: (screen: Observation, picture: LivePicture?, at: Double)) -> Bool {
         guard Self.now() - known.at < Self.controlsLifetime else { return false }
         guard let then = known.picture, let latest else { return true }
-        return latest.difference(from: then) <= 0.01
+        return latest.difference(from: then) <= 0.002
     }
 
     private func readAhead(_ picture: LivePicture) {

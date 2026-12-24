@@ -11,6 +11,10 @@ struct SpeedRun: Codable, Equatable, Identifiable {
     var thinking = 0.0
     var looking = 0.0
     var touching = 0.0
+    /// Seconds from the end of the sentence to the end of the task.
+    var waited: Double?
+    /// Each request to the phone with its seconds, such as "look 1.9".
+    var calls: [String]?
 
     var perStep: Double { steps > 0 ? (thinking + looking + touching) / Double(steps) : 0 }
 
@@ -62,7 +66,7 @@ struct SpeedView: View {
                 } header: {
                     Text("Seconds a step")
                 } footer: {
-                    Text("AI is thinking time, Screen is waiting for and reading the screen, Runner is the touch itself. A step is one tap, text or swipe.")
+                    Text("AI is thinking time, Screen is waiting for and reading the screen, Runner is the touch itself. A step is one tap, text or swipe. Waited is counted from when you stop talking; some of the rest happens while you still talk.")
                 }
                 Section("Latest") {
                     ForEach(runs) { SpeedRow(run: $0, title: "\($0.engine) · \($0.date.formatted(date: .omitted, time: .shortened))") }
@@ -71,6 +75,7 @@ struct SpeedView: View {
                     UIPasteboard.general.string = runs.map { run in
                         String(format: "%@ %@: %d steps, %.2f s each (AI %.2f, screen %.2f, runner %.2f)", run.date.formatted(), run.engine,
                                run.steps, run.perStep, run.thinking / Double(run.steps), run.looking / Double(run.steps), run.touching / Double(run.steps))
+                            + (run.waited.map { String(format: ", waited %.1f s", $0) } ?? "") + (run.calls.map { " [" + $0.joined(separator: ", ") + "]" } ?? "")
                     }.joined(separator: "\n")
                 }
                 Button("Clear", role: .destructive) {
@@ -117,6 +122,7 @@ private struct SpeedRow: View {
                     }
                 }
                 Spacer()
+                if let waited = run.waited { Text(String(format: "waited %.1f s", waited)).monospacedDigit() }
                 Text(run.steps == 1 ? "1 step" : "\(run.steps) steps")
             }
             .font(.caption)

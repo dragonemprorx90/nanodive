@@ -555,6 +555,8 @@ final class SessionController: ObservableObject {
 
     // MARK: - Parts
 
+    private static let guide = PhoneGuide(file: Bundle.main.url(forResource: "ios18", withExtension: "json"))
+
     /// Only Automatic may send a request to a different model after a failure.
     private func makeModel() throws -> any ActionModel {
         let log = log
@@ -563,6 +565,7 @@ final class SessionController: ObservableObject {
         func logged(_ model: ChatCompletionsActionModel) -> LoggedActionModel {
             var configuration = model.configuration
             configuration.replyStyle = style
+            configuration.guide = Self.guide
             return LoggedActionModel(model: ChatCompletionsActionModel(configuration), log: log)
         }
         let primary: (any ActionModel)?
@@ -701,6 +704,8 @@ final class SessionController: ObservableObject {
                     let phone = self.log.takeTimes()
                     var run = SpeedRun(engine: self.engineName)
                     run.add(thinking: metrics.modelTimings.reduce(0) { $0 + $1.totalMs } / 1000, looking: phone.looking, touching: phone.touching, steps: metrics.actions)
+                    run.waited = max(0, metrics.totalTime)
+                    run.calls = phone.calls
                     if metrics.outcome == .done { SpeedLog().keep(run) }
                 }
                 let early = metrics.startedEarlyBy > 0

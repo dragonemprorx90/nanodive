@@ -20,6 +20,11 @@ in the same session. **Settings › Speed** shows where the seconds go with each
 **About Live.** It uses an address OpenAI has not published. It can stop working any day, and OpenAI could limit
 an account that uses it. While a session runs, the microphone and the whole screen, notifications included, go to OpenAI.
 
+**The guide.** `App/ios18.json` holds 159 short pages about iOS 18 and popular apps, researched from Apple's and the
+apps' own help pages. Claude gets the one to three pages that fit a request. `tools/guide.py` builds the file.
+
+OmniDive is the same app under its own name and icon: `tools/omnidive.sh` brings every change there.
+
 ## Install with SideStore
 
 1. In SideStore, open **Sources**, tap **+** and paste:

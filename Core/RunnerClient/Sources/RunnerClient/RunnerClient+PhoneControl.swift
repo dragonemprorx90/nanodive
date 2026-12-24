@@ -117,6 +117,8 @@ extension RunnerClient: PhoneControl {
         return UInt64(min(seconds, 86_400) * 1_000_000_000)
     }
 
+    public func glimpse() async throws -> Data? { try await screenshot().jpeg }
+
     /// The screen at two pixels a point, sharp enough to read small text from.
     public func picture() async throws -> Data { try await screenshot(scale: 2).jpeg }
 
@@ -232,18 +234,11 @@ extension RunnerClient: PhoneControl {
         }
     }
 
-    /// The lookup also searches the App Store, where "Camera" finds somebody else's app first.
-    private static let appleApps = [
-        "camera": "com.apple.camera", "photos": "com.apple.mobileslideshow", "settings": "com.apple.Preferences",
-        "messages": "com.apple.MobileSMS", "phone": "com.apple.mobilephone", "clock": "com.apple.mobiletimer",
-        "safari": "com.apple.mobilesafari", "mail": "com.apple.mobilemail", "calendar": "com.apple.mobilecal",
-        "app store": "com.apple.AppStore",
-    ]
-
     /// The bundle id `resolve_app` finds for an app name, or nil when the lookup finds nothing or
     /// fails on the phone (for example an App Store search that timed out).
     private func bundleID(forApp name: String) async throws -> String? {
-        if let known = Self.appleApps[name.lowercased()] { return known }
+        // The lookup also searches the App Store, where "Camera" finds somebody else's app first.
+        if let known = KnownApps.bundleIDs[name.lowercased()] { return known }
         let resolved: [String: JSONValue]
         do {
             resolved = try await call("resolve_app", ["text": .string(name)])

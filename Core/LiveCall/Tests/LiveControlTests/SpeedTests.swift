@@ -22,6 +22,35 @@ final class SpeedTests: XCTestCase {
         FakeLivePhone((0..<9).map { [button(1, "Page \($0)", x: 50, y: 250, width: 200, height: 100)] }, delays: (0.15, 0.1, 0.285))
     }
 
+    /// As slow as an iPhone XR seems to be at reading its controls, and a model that needs 1.5 s.
+    func testTimeAStepOnAnOldPhone() async {
+        struct SlowModel: ActionModel {
+            let name = "slow"
+            func actions(for request: ModelRequest) -> AsyncThrowingStream<ModelEvent, Error> {
+                AsyncThrowingStream { output in
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        for try await event in InstantModel().actions(for: request) { output.yield(event) }
+                        output.finish()
+                    }
+                }
+            }
+        }
+        func run(quick: Bool) async -> (seconds: Double, reads: Int) {
+            let phone = FakeLivePhone((0..<9).map { [button(1, "Page \($0)", x: 50, y: 250, width: 200, height: 100)] }, delays: (0.15, 1.2, 0.285))
+            phone.hasGlimpse = quick
+            let loop = AgentLoop(phone: phone, model: SlowModel())
+            Task { for await _ in loop.statuses {} }
+            await loop.handle(utterance: "Tap three times")
+            for await metrics in loop.metrics { return (metrics.totalTime / 3, phone.reads) }
+            return (0, 0)
+        }
+        async let before = run(quick: false), after = run(quick: true)
+        let (old, new) = await (before, after)
+        print(String(format: "SPEED an old phone, a step with 1.5 s of thinking: before %.1f s and %d reads in all, now %.1f s and %d", old.seconds, old.reads, new.seconds, new.reads))
+        XCTAssertLessThan(new.seconds, old.seconds * 0.75)
+    }
+
     func testTimeAStep() async {
         let slow = phone(), loop = AgentLoop(phone: slow, model: InstantModel())
         Task { for await _ in loop.statuses {} }

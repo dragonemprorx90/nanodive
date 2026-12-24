@@ -51,11 +51,16 @@ final class FakeLivePhone: LivePhone, @unchecked Sendable {
         return pictures[(restless ? count : now) % pictures.count]
     }
 
+    private(set) var reads = 0
+    var hasGlimpse = true
+    func glimpse() async throws -> Data? { hasGlimpse ? try await picture() : nil }
+
     func observe(includeImage: Bool) async throws -> Observation {
+        lock.withLock { reads += 1 }
         // The runner does one thing at a time.
         try await Task.sleep(for: .seconds(delays.controls + (includeImage ? delays.picture : 0)))
         let now = lock.withLock { number }
-        return Observation(jpeg: nil, width: 414, height: 896, elements: screens[min(now, screens.count - 1)], appBundleID: "test")
+        return Observation(jpeg: includeImage ? pictures[now % pictures.count] : nil, width: 414, height: 896, elements: screens[min(now, screens.count - 1)], appBundleID: "test")
     }
 
     func perform(_ action: Action, decidedFrom observation: Observation) async throws {

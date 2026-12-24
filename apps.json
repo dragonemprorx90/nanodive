@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.1.0",
+          "buildVersion": "4",
+          "date": "2026-12-24T03:01:47Z",
+          "localizedDescription": "Faster on older iPhones: the buttons are read once a step instead of up to three times. \"Open WhatsApp\" and \"open Control Center\" happen at once, without the AI. Hears the end of a sentence even when the iPhone is busy. Musa now has a guide to iOS 18 and popular apps: 159 pages. The Speed page shows how long you waited and what took the time.",
+          "downloadURL": "https://github.com/dragonemprorx90/nanodive/releases/download/v1.1.0/NanoDive.ipa",
+          "size": 12012082,
+          "sha256": "0bf8320cbc08acc994e6e5853e296ec3f38bff2941b870ab86ae2825746b3914",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.0.1",
           "buildVersion": "3",
           "date": "2026-12-23T18:19:46Z",

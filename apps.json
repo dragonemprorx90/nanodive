@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.1.1",
+          "buildVersion": "5",
+          "date": "2026-12-24T03:50:16Z",
+          "localizedDescription": "Checked on a real iPhone XR: Control Center opens on its main page every time, notifications stay open, and the guide no longer uses Settings links that iOS 18 ignores. Ready for a faster runner that reads the screen once instead of twice.",
+          "downloadURL": "https://github.com/dragonemprorx90/nanodive/releases/download/v1.1.1/NanoDive.ipa",
+          "size": 12012370,
+          "sha256": "f4511b352ca33e224032512270d0215f26c118c75918c6f1b4423c4cc56e320c",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.1.0",
           "buildVersion": "4",
           "date": "2026-12-24T03:01:47Z",
